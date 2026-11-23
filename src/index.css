@@ -397,6 +397,13 @@
   word-break: break-word;
 }
 
+/* Received mail carries its sender's inline styles — keep them inside the
+   message card. */
+.email-body-content {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
 .gmail-compose-body ul,
 .email-body-content ul {
   list-style: disc;

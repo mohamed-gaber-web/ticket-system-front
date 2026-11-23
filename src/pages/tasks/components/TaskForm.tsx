@@ -11,7 +11,6 @@ import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { Save, ArrowLeft, GitBranch } from 'lucide-react';
 import TaskPostponements from '@/components/tasks/TaskPostponements';
-import { sendTaskAssignedEmail } from '@/api/emailApi';
 import { getWeekDateRange, getWeekNumber } from '@/utils/weekUtils';
 
 const STATUSES: { value: TaskStatus; label: string }[] = [
@@ -196,40 +195,7 @@ export default function TaskForm() {
         navigate(`/tasks/${id}`);
       } else {
         const created = await dispatch(createTask(data)).unwrap();
-
-        const recipients: string[] = [];
-        const assignee = consultants.find((c) => c._id === form.assignedTo);
-        if (assignee?.email) recipients.push(assignee.email);
-        const resp = consultants.find((c) => c._id === form.responsible);
-        if (resp?.email && !recipients.includes(resp.email)) recipients.push(resp.email);
-
-        if (recipients.length > 0) {
-          const createdDept = created.department;
-          const deptName = typeof createdDept === 'object' && createdDept !== null
-            ? (createdDept as any).name
-            : departments.find((d) => d._id === form.department)?.name ?? form.department;
-          const senderName = user ? `${(user as any).firstName ?? ''} ${(user as any).lastName ?? ''}`.trim() : 'System';
-          sendTaskAssignedEmail({
-            taskId: created._id,
-            taskName: created.name,
-            description: created.description,
-            departmentName: deptName,
-            startDate: created.startDate,
-            endDate: created.endDate,
-            scheduledWeek: created.scheduledWeek ?? undefined,
-            endWeek: created.endWeek ?? undefined,
-            weekRange: created.scheduledWeek != null
-              ? (created.endWeek != null && created.endWeek !== created.scheduledWeek
-                ? `${getWeekDateRange(created.scheduledWeek).split(' – ')[0]} – ${getWeekDateRange(created.endWeek).split(' – ')[1]}`
-                : getWeekDateRange(created.scheduledWeek))
-              : undefined,
-            duration: created.duration ?? undefined,
-            status: created.status,
-            recipients,
-            senderName,
-          }).catch(() => {});
-        }
-
+        // The server e-mails the assignee and the responsible person.
         navigate(`/tasks/${created._id}`);
       }
     } catch {

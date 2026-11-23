@@ -3,13 +3,18 @@ import { createPortal } from 'react-dom';
 import {
   X, Minus, Maximize2, Minimize2, Paperclip, Trash2, Link2, Bold, Italic,
   Underline, Strikethrough, List, ListOrdered, RemoveFormatting, Type, Send,
-  Loader2, FileText, Image as ImageIcon, AlertCircle,
+  Loader2, FileText, Image as ImageIcon, AlertCircle, ChevronDown, Undo2, Redo2,
+  ALargeSmall, Baseline, AlignLeft, AlignCenter, AlignRight, AlignJustify,
+  IndentDecrease, IndentIncrease, Quote, PilcrowLeft, PilcrowRight,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Swal from 'sweetalert2';
 import * as teleSalesApi from '@/api/teleSalesApi';
 import { cn } from '@/lib/utils';
+import { useAppSelector } from '@/redux/hooks/hooks';
 import { senderLabel, useEmailSender, type EmailSenderKind } from '@/hooks/useEmailSender';
+import { suggestEmailContacts, type EmailContactSuggestion } from '@/api/emailContactApi';
+import { cleanPastedHtml, EMAIL_COLORS, EMAIL_FONTS, EMAIL_FONT_SIZES } from '@/lib/emailHtml';
 import type { EmailAttachment, EmailSendAs, LeadEmail, LeadEmailResponse, SendLeadEmailData, ThreadEmail } from '@/types/teleSales.types';
 
 // Mirrors the server-side cap in emailService.js — Microsoft Graph's simple
@@ -83,6 +88,33 @@ const splitAddresses = (value: string) =>
 
 // ─── Recipient field ──────────────────────────────────────────────────────────
 
+const SOURCE_LABELS: Record<EmailContactSuggestion['source'], string> = {
+  recent: 'Recent',
+  employee: 'Employee',
+  customer: 'Customer',
+  lead: 'Lead',
+};
+
+/** Type-ahead suggestions for what is being typed, debounced; [] when empty. */
+function useContactSuggestions(query: string, exclude: string[]) {
+  const userId = useAppSelector((st) => (st.auth.user as { _id?: string } | null)?._id ?? '');
+  // Results remember the query they answer, so a list for "sa" is never shown
+  // (or picked with Enter) while "sam@acme.com" is still loading.
+  const [result, setResult] = useState<{ q: string; items: EmailContactSuggestion[] }>({ q: '', items: [] });
+  const q = query.trim();
+  useEffect(() => {
+    if (!q || /[,;]/.test(q)) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      suggestEmailContacts(q, userId, controller.signal)
+        .then((items) => setResult({ q, items }))
+        .catch(() => { /* suggestions are a convenience — typing still works */ });
+    }, 180);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [q, userId]);
+  return q && result.q === q ? result.items.filter((i) => !exclude.includes(i.email)) : [];
+}
+
 function RecipientField({
   label, values, onChange, autoFocus, trailing,
 }: {
@@ -93,15 +125,54 @@ function RecipientField({
   trailing?: React.ReactNode;
 }) {
   const [draft, setDraft] = useState('');
+  const [focused, setFocused] = useState(false);
+  const [active, setActive] = useState(0);
+  // Arrowed into the list: Enter takes the highlighted suggestion even when
+  // the typed text is already a complete address.
+  const [navigated, setNavigated] = useState(false);
+  const suggestions = useContactSuggestions(draft, values);
+  const showList = focused && suggestions.length > 0;
+  const listId = `recipients-${label.toLowerCase()}-list`;
+  const activeIndex = Math.min(active, Math.max(suggestions.length - 1, 0));
 
   const commit = (raw: string) => {
     const additions = splitAddresses(raw).filter((a) => !values.includes(a));
     if (additions.length) onChange([...values, ...additions]);
     setDraft('');
+    setActive(0);
+    setNavigated(false);
+  };
+
+  const pick = (s: EmailContactSuggestion) => {
+    if (!values.includes(s.email)) onChange([...values, s.email]);
+    setDraft('');
+    setActive(0);
+    setNavigated(false);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (showList && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      setActive((activeIndex + step + suggestions.length) % suggestions.length);
+      setNavigated(true);
+      return;
+    }
+    if (showList && e.key === 'Escape') {
+      // Close the list only — the window's Escape handler must not minimise.
+      e.nativeEvent.stopImmediatePropagation();
+      setFocused(false);
+      return;
+    }
     if (e.key === 'Enter' || e.key === 'Tab' || e.key === ',' || e.key === ';') {
+      // A complete address typed out goes in as typed, unless the writer
+      // arrowed to a suggestion; otherwise Enter/Tab take the highlighted one.
+      const typedIsAddress = isValidEmail(draft.trim().toLowerCase());
+      if (showList && (e.key === 'Enter' || e.key === 'Tab') && (navigated || !typedIsAddress)) {
+        e.preventDefault();
+        pick(suggestions[activeIndex]);
+        return;
+      }
       if (draft.trim()) {
         e.preventDefault();
         commit(draft);
@@ -117,7 +188,7 @@ function RecipientField({
   };
 
   return (
-    <div className="flex items-start gap-2 border-b border-outline-variant/40 px-4 py-2 min-h-[42px]">
+    <div className="relative flex items-start gap-2 border-b border-outline-variant/40 px-4 py-2 min-h-[42px]">
       <span className="text-sm text-on-surface-variant pt-1.5 w-9 shrink-0">{label}</span>
       <div className="flex-1 flex flex-wrap items-center gap-1.5 py-1">
         {values.map((address) => (
@@ -148,16 +219,64 @@ function RecipientField({
           onChange={(e) => {
             // Pasting a whole list should chip it up immediately.
             if (/[,;]/.test(e.target.value)) commit(e.target.value);
-            else setDraft(e.target.value);
+            else { setDraft(e.target.value); setActive(0); setNavigated(false); setFocused(true); }
           }}
           onKeyDown={handleKeyDown}
-          onBlur={() => draft.trim() && commit(draft)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            if (draft.trim()) commit(draft);
+          }}
           className="flex-1 min-w-[140px] bg-transparent text-sm text-on-surface outline-none placeholder:text-on-surface-variant/60"
           placeholder={values.length ? '' : 'Recipients'}
           aria-label={label}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={showList}
+          aria-controls={showList ? listId : undefined}
+          aria-activedescendant={showList ? `${listId}-${activeIndex}` : undefined}
+          autoComplete="off"
         />
       </div>
       {trailing && <div className="flex items-center gap-2 pt-1 shrink-0">{trailing}</div>}
+
+      {showList && (
+        <ul
+          id={listId}
+          role="listbox"
+          aria-label={`${label} suggestions`}
+          className="absolute left-12 right-4 top-full z-20 mt-0.5 max-h-72 overflow-y-auto rounded-lg border border-outline-variant/40 bg-surface-container-lowest py-1 shadow-xl"
+        >
+          {suggestions.map((s, i) => (
+            <li
+              key={s.email}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={i === activeIndex}
+              // mousedown, so the input's blur doesn't commit the half-typed text first
+              onMouseDown={(e) => { e.preventDefault(); pick(s); }}
+              onMouseEnter={() => { setActive(i); setNavigated(true); }}
+              className={cn(
+                'flex items-center gap-3 px-3 py-1.5 cursor-pointer',
+                i === activeIndex ? 'bg-surface-container-high' : 'hover:bg-surface-container',
+              )}
+            >
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary uppercase">
+                {(s.name || s.email).charAt(0)}
+              </span>
+              <span className="min-w-0 flex-1">
+                {s.name && <span className="block truncate text-sm text-on-surface">{s.name}</span>}
+                <span className={cn('block truncate', s.name ? 'text-xs text-on-surface-variant' : 'text-sm text-on-surface')}>
+                  {s.email}
+                </span>
+              </span>
+              <span className="shrink-0 text-[10px] uppercase tracking-wide text-on-surface-variant/80">
+                {SOURCE_LABELS[s.source]}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -172,6 +291,7 @@ function ToolbarButton({
       type="button"
       title={title}
       aria-label={title}
+      aria-pressed={active}
       // Keep the caret inside the editor: focus must not move on click.
       onMouseDown={(e) => e.preventDefault()}
       onClick={onAction}
@@ -184,6 +304,119 @@ function ToolbarButton({
     </button>
   );
 }
+
+/** A toolbar button that opens a small menu above it; closes on pick, outside click or Escape. */
+function ToolbarMenu({
+  title, trigger, children, width = 'w-44',
+}: {
+  title: string;
+  trigger: React.ReactNode;
+  children: (close: () => void) => React.ReactNode;
+  width?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopImmediatePropagation(); setOpen(false); }
+    };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey, true);
+    return () => { document.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey, true); };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        title={title}
+        aria-label={title}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen((v) => !v)}
+        className={cn(
+          'flex items-center gap-0.5 px-1.5 py-1.5 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface',
+          open && 'bg-surface-container-high text-on-surface',
+        )}
+      >
+        {trigger}
+        <ChevronDown className="w-3 h-3 opacity-70" />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          onMouseDown={(e) => e.preventDefault()}
+          className={cn(
+            'absolute bottom-full left-0 z-30 mb-1 rounded-lg border border-outline-variant/40 bg-surface-container-lowest p-1 shadow-xl',
+            width,
+          )}
+        >
+          {children(() => setOpen(false))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MenuItem({ label, onPick, style, active }: { label: string; onPick: () => void; style?: React.CSSProperties; active?: boolean }) {
+  return (
+    <button
+      type="button"
+      role="menuitemradio"
+      aria-checked={!!active}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onPick}
+      style={style}
+      className={cn(
+        'flex w-full items-center rounded px-2.5 py-1.5 text-left text-sm text-on-surface hover:bg-surface-container-high',
+        active && 'bg-surface-container-high font-medium',
+      )}
+    >
+      {label}
+    </button>
+  );
+}
+
+function ColorGrid({ title, onPick, resetLabel, onReset }: { title: string; onPick: (c: string) => void; resetLabel: string; onReset: () => void }) {
+  return (
+    <div>
+      <p className="px-1 pb-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-variant">{title}</p>
+      <div className="grid grid-cols-7 gap-1 p-1">
+        {EMAIL_COLORS.map((c) => (
+          <button
+            key={c}
+            type="button"
+            title={c}
+            aria-label={`${title} ${c}`}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onPick(c)}
+            className="h-5 w-5 rounded-sm ring-1 ring-black/10 hover:scale-110 transition-transform dark:ring-white/20"
+            style={{ backgroundColor: c }}
+          />
+        ))}
+      </div>
+      <button
+        type="button"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onReset}
+        className="mt-1 w-full rounded px-2 py-1 text-left text-xs text-on-surface-variant hover:bg-surface-container-high"
+      >
+        {resetLabel}
+      </button>
+    </div>
+  );
+}
+
+/** Which formatting is on at the caret, for the toolbar's pressed states. */
+const FORMAT_STATES = [
+  'bold', 'italic', 'underline', 'strikeThrough', 'insertUnorderedList', 'insertOrderedList',
+  'justifyLeft', 'justifyCenter', 'justifyRight', 'justifyFull',
+] as const;
+type FormatState = Partial<Record<(typeof FORMAT_STATES)[number], boolean>>;
+
+const Divider = () => <span className="mx-1 h-4 w-px bg-outline-variant/50" />;
 
 // ─── Compose window ───────────────────────────────────────────────────────────
 
@@ -206,6 +439,8 @@ export default function GmailCompose({
   const [linkDraft, setLinkDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [fontLabel, setFontLabel] = useState(EMAIL_FONTS[0].label);
+  const [formats, setFormats] = useState<FormatState>({});
 
   const editorRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -259,6 +494,7 @@ export default function GmailCompose({
     })));
     setShowLinkInput(false);
     setSending(false);
+    setFontLabel(EMAIL_FONTS[0].label);
     // Every message must go out from the current employee's own mailbox when it
     // is available; the shared mailbox is only a fallback for an address we
     // cannot send as.
@@ -340,9 +576,103 @@ export default function GmailCompose({
 
   // ── Rich text ──────────────────────────────────────────────────────────────
 
+  /** Read the formatting at the caret for the toolbar's pressed states. */
+  const refreshFormats = useCallback(() => {
+    const editor = editorRef.current;
+    const sel = window.getSelection();
+    if (!editor || !sel?.anchorNode || !editor.contains(sel.anchorNode)) return;
+    const next: FormatState = {};
+    for (const cmd of FORMAT_STATES) {
+      try { next[cmd] = document.queryCommandState(cmd); } catch { next[cmd] = false; }
+    }
+    setFormats(next);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    document.addEventListener('selectionchange', refreshFormats);
+    return () => document.removeEventListener('selectionchange', refreshFormats);
+  }, [open, refreshFormats]);
+
   const exec = (command: string, value?: string) => {
     editorRef.current?.focus();
+    // Inline CSS (span style="…") rather than <font>, so the formatting reads
+    // the same in Gmail, Outlook and our own thread view.
+    document.execCommand('styleWithCSS', false, 'true');
     document.execCommand(command, false, value);
+    refreshFormats();
+  };
+
+  /**
+   * Take a colour off the selected text, so it falls back to the reader's own
+   * default (writing #000000 would stay black on a dark-themed mail client).
+   */
+  const clearColor = (prop: 'color' | 'background-color') => {
+    const editor = editorRef.current;
+    const sel = window.getSelection();
+    if (!editor || !sel?.rangeCount || !editor.contains(sel.anchorNode)) return;
+    const range = sel.getRangeAt(0);
+    const touched: HTMLElement[] = [];
+    // Elements inside the selection, plus the ones wrapping its start and end.
+    editor.querySelectorAll<HTMLElement>('*').forEach((el) => {
+      if (range.intersectsNode(el)) touched.push(el);
+    });
+    for (const end of [range.startContainer, range.endContainer]) {
+      let el: Node | null = end;
+      while (el && el !== editor) {
+        if (el instanceof HTMLElement && !touched.includes(el)) touched.push(el);
+        el = el.parentNode;
+      }
+    }
+    touched.forEach((el) => {
+      el.style.removeProperty(prop);
+      if (prop === 'color') el.removeAttribute('color');
+      if (!el.getAttribute('style')) el.removeAttribute('style');
+    });
+    refreshFormats();
+  };
+
+  /** Paragraph direction for the block(s) at the caret — Arabic needs RTL. */
+  const setDirection = (dir: 'rtl' | 'ltr') => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.focus();
+    const blockOf = (node: Node | null): HTMLElement | null => {
+      let el: Node | null = node;
+      while (el && el !== editor) {
+        if (el instanceof HTMLElement && /^(P|DIV|LI|BLOCKQUOTE|H[1-6]|UL|OL)$/.test(el.tagName)) return el;
+        el = el.parentNode;
+      }
+      return null;
+    };
+    const sel = window.getSelection();
+    if (!sel?.anchorNode || !editor.contains(sel.anchorNode)) {
+      // No caret in the message: apply to all of it, inside the HTML that is
+      // sent (a dir on the editor element itself would not go out).
+      const wrap = document.createElement('div');
+      wrap.setAttribute('dir', dir);
+      wrap.style.textAlign = dir === 'rtl' ? 'right' : 'left';
+      while (editor.firstChild) wrap.appendChild(editor.firstChild);
+      editor.appendChild(wrap);
+      return;
+    }
+    // Loose text right in the editor gets its own block first.
+    if (!blockOf(sel.anchorNode)) document.execCommand('formatBlock', false, 'div');
+    const blocks = new Set<HTMLElement>();
+    const first = blockOf(sel.anchorNode);
+    const last = blockOf(sel.focusNode);
+    if (first) blocks.add(first);
+    if (last) blocks.add(last);
+    // Everything between the two ends of a multi-paragraph selection.
+    if (first && last && first !== last) {
+      editor.querySelectorAll<HTMLElement>('p, div, li, blockquote, h1, h2, h3, h4, h5, h6').forEach((b) => {
+        if (sel.containsNode(b, true)) blocks.add(b);
+      });
+    }
+    blocks.forEach((b) => {
+      b.setAttribute('dir', dir);
+      b.style.textAlign = dir === 'rtl' ? 'right' : 'left';
+    });
   };
 
   const openLinkInput = () => {
@@ -375,11 +705,18 @@ export default function GmailCompose({
     setLinkDraft('');
   };
 
-  // Paste as plain text so foreign styling never rides into the message.
+  // Paste keeps the formatting (bold, lists, colours, fonts…) like Gmail and
+  // Outlook do, cleaned to what the server will keep; Ctrl+Shift+V pastes plain text.
+  const plainPaste = useRef(false);
   const handlePaste = (e: React.ClipboardEvent) => {
     e.preventDefault();
-    const text = e.clipboardData.getData('text/plain');
-    document.execCommand('insertText', false, text);
+    const html = plainPaste.current ? '' : e.clipboardData.getData('text/html');
+    plainPaste.current = false;
+    if (html) {
+      document.execCommand('insertHTML', false, cleanPastedHtml(html));
+    } else {
+      document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
+    }
   };
 
   // ── Send / discard ─────────────────────────────────────────────────────────
@@ -587,6 +924,11 @@ export default function GmailCompose({
             contentEditable
             suppressContentEditableWarning
             onPaste={handlePaste}
+            onKeyDown={(e) => {
+              plainPaste.current = (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'v';
+            }}
+            onKeyUp={refreshFormats}
+            onMouseUp={refreshFormats}
             data-placeholder="Write your message…"
             role="textbox"
             aria-multiline="true"
@@ -661,17 +1003,101 @@ export default function GmailCompose({
 
         {/* Formatting toolbar */}
         {showToolbar && (
-          <div className="shrink-0 flex items-center gap-0.5 px-3 py-1.5 border-t border-outline-variant/30 bg-surface-container-low overflow-x-auto">
-            <ToolbarButton icon={<Bold className="w-4 h-4" />} title="Bold (Ctrl+B)" onAction={() => exec('bold')} />
-            <ToolbarButton icon={<Italic className="w-4 h-4" />} title="Italic (Ctrl+I)" onAction={() => exec('italic')} />
-            <ToolbarButton icon={<Underline className="w-4 h-4" />} title="Underline (Ctrl+U)" onAction={() => exec('underline')} />
-            <ToolbarButton icon={<Strikethrough className="w-4 h-4" />} title="Strikethrough" onAction={() => exec('strikeThrough')} />
-            <span className="mx-1 h-4 w-px bg-outline-variant/50" />
-            <ToolbarButton icon={<List className="w-4 h-4" />} title="Bulleted list" onAction={() => exec('insertUnorderedList')} />
-            <ToolbarButton icon={<ListOrdered className="w-4 h-4" />} title="Numbered list" onAction={() => exec('insertOrderedList')} />
-            <span className="mx-1 h-4 w-px bg-outline-variant/50" />
+          <div
+            role="toolbar"
+            aria-label="Formatting"
+            className="shrink-0 flex flex-wrap items-center gap-0.5 px-3 py-1.5 border-t border-outline-variant/30 bg-surface-container-low"
+          >
+            <ToolbarButton icon={<Undo2 className="w-4 h-4" />} title="Undo (Ctrl+Z)" onAction={() => exec('undo')} />
+            <ToolbarButton icon={<Redo2 className="w-4 h-4" />} title="Redo (Ctrl+Y)" onAction={() => exec('redo')} />
+            <Divider />
+            <ToolbarMenu
+              title="Font"
+              width="w-48"
+              trigger={<span className="max-w-[86px] truncate text-xs font-medium">{fontLabel}</span>}
+            >
+              {(close) => EMAIL_FONTS.map((f) => (
+                <MenuItem
+                  key={f.value}
+                  label={f.label}
+                  style={{ fontFamily: f.value }}
+                  active={fontLabel === f.label}
+                  onPick={() => { exec('fontName', f.value); setFontLabel(f.label); close(); }}
+                />
+              ))}
+            </ToolbarMenu>
+            <ToolbarMenu title="Size" width="w-32" trigger={<ALargeSmall className="w-4 h-4" />}>
+              {(close) => EMAIL_FONT_SIZES.map((sz) => (
+                <MenuItem
+                  key={sz.value}
+                  label={sz.label}
+                  style={{ fontSize: sz.preview }}
+                  onPick={() => { exec('fontSize', sz.value); close(); }}
+                />
+              ))}
+            </ToolbarMenu>
+            <Divider />
+            <ToolbarButton icon={<Bold className="w-4 h-4" />} title="Bold (Ctrl+B)" onAction={() => exec('bold')} active={formats.bold} />
+            <ToolbarButton icon={<Italic className="w-4 h-4" />} title="Italic (Ctrl+I)" onAction={() => exec('italic')} active={formats.italic} />
+            <ToolbarButton icon={<Underline className="w-4 h-4" />} title="Underline (Ctrl+U)" onAction={() => exec('underline')} active={formats.underline} />
+            <ToolbarButton icon={<Strikethrough className="w-4 h-4" />} title="Strikethrough" onAction={() => exec('strikeThrough')} active={formats.strikeThrough} />
+            <ToolbarMenu title="Text colour" width="w-52" trigger={<Baseline className="w-4 h-4" />}>
+              {(close) => (
+                <div className="space-y-2">
+                  <ColorGrid
+                    title="Text colour"
+                    onPick={(c) => { exec('foreColor', c); close(); }}
+                    resetLabel="Default text colour"
+                    onReset={() => { clearColor('color'); close(); }}
+                  />
+                  <ColorGrid
+                    title="Highlight"
+                    onPick={(c) => { exec('hiliteColor', c); close(); }}
+                    resetLabel="No highlight"
+                    onReset={() => { clearColor('background-color'); close(); }}
+                  />
+                </div>
+              )}
+            </ToolbarMenu>
+            <Divider />
+            <ToolbarMenu
+              title="Align"
+              width="w-40"
+              trigger={formats.justifyCenter ? <AlignCenter className="w-4 h-4" /> : formats.justifyRight ? <AlignRight className="w-4 h-4" /> : formats.justifyFull ? <AlignJustify className="w-4 h-4" /> : <AlignLeft className="w-4 h-4" />}
+            >
+              {(close) => ([
+                ['justifyLeft', 'Align left', AlignLeft],
+                ['justifyCenter', 'Align centre', AlignCenter],
+                ['justifyRight', 'Align right', AlignRight],
+                ['justifyFull', 'Justify', AlignJustify],
+              ] as const).map(([cmd, label, Icon]) => (
+                <button
+                  key={cmd}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={!!formats[cmd]}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => { exec(cmd); close(); }}
+                  className={cn(
+                    'flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-sm text-on-surface hover:bg-surface-container-high',
+                    formats[cmd] && 'bg-surface-container-high font-medium',
+                  )}
+                >
+                  <Icon className="w-4 h-4" /> {label}
+                </button>
+              ))}
+            </ToolbarMenu>
+            <ToolbarButton icon={<ListOrdered className="w-4 h-4" />} title="Numbered list" onAction={() => exec('insertOrderedList')} active={formats.insertOrderedList} />
+            <ToolbarButton icon={<List className="w-4 h-4" />} title="Bulleted list" onAction={() => exec('insertUnorderedList')} active={formats.insertUnorderedList} />
+            <ToolbarButton icon={<IndentDecrease className="w-4 h-4" />} title="Indent less" onAction={() => exec('outdent')} />
+            <ToolbarButton icon={<IndentIncrease className="w-4 h-4" />} title="Indent more" onAction={() => exec('indent')} />
+            <ToolbarButton icon={<Quote className="w-4 h-4" />} title="Quote" onAction={() => exec('formatBlock', 'blockquote')} />
+            <Divider />
             <ToolbarButton icon={<Link2 className="w-4 h-4" />} title="Insert link" onAction={openLinkInput} active={showLinkInput} />
-            <ToolbarButton icon={<RemoveFormatting className="w-4 h-4" />} title="Remove formatting" onAction={() => exec('removeFormat')} />
+            <ToolbarButton icon={<Minus className="w-4 h-4" />} title="Horizontal line" onAction={() => exec('insertHorizontalRule')} />
+            <ToolbarButton icon={<PilcrowLeft className="w-4 h-4" />} title="Right-to-left (Arabic)" onAction={() => setDirection('rtl')} />
+            <ToolbarButton icon={<PilcrowRight className="w-4 h-4" />} title="Left-to-right" onAction={() => setDirection('ltr')} />
+            <ToolbarButton icon={<RemoveFormatting className="w-4 h-4" />} title="Remove formatting" onAction={() => { exec('removeFormat'); setFontLabel(EMAIL_FONTS[0].label); }} />
           </div>
         )}
 
