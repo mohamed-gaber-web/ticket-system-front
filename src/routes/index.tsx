@@ -173,6 +173,7 @@ const BusinessClassifications = lazy(() => import("@/pages/business-classificati
 const Companies = lazy(() => import("@/pages/companies/Companies"));
 const WorkingHoursPage = lazy(() => import("@/pages/working-hours/WorkingHoursPage"));
 const TicketSettingsPage = lazy(() => import("@/pages/ticket-settings/TicketSettingsPage"));
+const UserLogPage = lazy(() => import("@/pages/user-log/UserLogPage"));
 
 // Company Users Module
 const CompanyUsers = lazy(() => import("@/pages/company-users/companyUsers"));
@@ -298,6 +299,8 @@ export const routes: RouteObject[] = [
       // Dashboard — CustomerDashboard for customers, consultant Dashboard for everyone else
       { path: "/", element: <RootRouter /> },
       { path: "/home", element: <EmployeeRoute><Lazy><MyHome /></Lazy></EmployeeRoute> },
+      // User Log — every employee change; employees only, never customers
+      { path: "/user-log", element: <EmployeeRoute><Lazy><UserLogPage /></Lazy></EmployeeRoute> },
       { path: "/dashboard", element: <DashboardRouter /> },
 
       // Meeting Book (calendar)

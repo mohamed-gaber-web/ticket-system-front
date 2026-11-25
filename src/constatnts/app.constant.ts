@@ -161,6 +161,8 @@ const SERVICES_GROUP_CUSTOMER = {
 const MEETING_BOOK_LINK = { name: "Meeting Book", path: "/calendar", icon: CalendarDays };
 // The employee's landing page (replaces the old profile page).
 const MY_HOME_LINK = { name: "My Home", path: "/home", icon: Home };
+// Every change employees made (who, day, what, ticket, duration) — employees only.
+const USER_LOG_LINK = { name: "User Log", path: "/user-log", icon: ScrollText };
 // WhatsApp — each employee links their own number and chats by mobile number.
 const WHATSAPP_LINK = { name: "WhatsApp", path: "/whatsapp", icon: MessageCircle };
 
@@ -434,6 +436,7 @@ const EMPLOYEE_NAV: NavEntry[] = [
   { module: "collect", link: FINANCE_GROUP },
   { module: "any", link: HR_GROUP },
   { module: "any", link: MY_REQUESTS_GROUP },
+  { module: "any", link: USER_LOG_LINK },
 ];
 
 const rankOk = (minRole: NavRank | undefined, access: Access) => {
