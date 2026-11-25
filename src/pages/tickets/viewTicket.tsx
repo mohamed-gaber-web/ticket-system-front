@@ -25,6 +25,9 @@ import { PENDING_EXPORT_HEADERS, pendingExportValues } from '@/utils/ticketPendi
 import autoTable from 'jspdf-autotable';
 import { TicketIntelligencePanel } from '@/components/ai/TicketIntelligencePanel';
 import { PendingOnDialog, PendingOnLine } from '@/components/tickets/PendingOnDialog';
+import { StatusFormDialog } from '@/components/tickets/StatusFormDialog';
+import { useTicketSettings } from '@/redux/hooks/useTicketSettings';
+import { allowedNext, formFieldsFor, type StatusFormValues } from '@/lib/ticketStatusFlow';
 import { TicketEmailsTab } from '@/components/tickets/TicketEmailsTab';
 import { WhatsAppPanel } from '@/components/whatsapp/WhatsAppPanel';
 import { useAccess } from '@/redux/hooks/useAccess';
@@ -81,7 +84,8 @@ const STATUS_STYLE: Record<string, string> = {
   cancelled: 'bg-rose-600 text-white',
 };
 
-const ALL_STATUSES: { value: 'new' | 'assigned' | 'in_progress' | 'customer_pending' | 'resolved' | 'tested' | 'delivered' | 'closed' | 'not_related' | 'on_hold' | 'cancelled'; label: string }[] = [
+type TicketStatusValue = 'new' | 'assigned' | 'in_progress' | 'customer_pending' | 'resolved' | 'tested' | 'delivered' | 'closed' | 'reopened' | 'not_related' | 'on_hold' | 'cancelled';
+const ALL_STATUSES: { value: TicketStatusValue; label: string }[] = [
   { value: 'new', label: 'New' },
   { value: 'assigned', label: 'Assigned' },
   { value: 'in_progress', label: 'In Progress' },
@@ -90,6 +94,7 @@ const ALL_STATUSES: { value: 'new' | 'assigned' | 'in_progress' | 'customer_pend
   { value: 'tested', label: 'Tested' },
   { value: 'delivered', label: 'Delivered' },
   { value: 'closed', label: 'Closed' },
+  { value: 'reopened', label: 'Reopened' },
   { value: 'not_related', label: 'Not Related' },
   { value: 'on_hold', label: 'On Hold' },
   { value: 'cancelled', label: 'Cancelled' },
@@ -111,6 +116,9 @@ export default function ViewTicket() {
   const isCustomer = userType === 'customer';
   // The customer email conversation is for ticketing staff only.
   const access = useAccess();
+  // Ticketing Setup › Status Flow: allowed next statuses + the status form
+  const { statusFlow, bypassStatusOrder } = useTicketSettings();
+  const [statusForm, setStatusForm] = useState<{ to: TicketStatusValue; pendingOn?: string; requireHours: boolean } | null>(null);
   const canEmail = access.hasModule('tickets') && !isCustomer;
   const canWhatsApp = access.hasModule('whatsapp') && !isCustomer;
   const tabs: TicketTab[] = [
@@ -220,7 +228,7 @@ export default function ViewTicket() {
 
   const [showPendingDialog, setShowPendingDialog] = useState(false);
 
-  const handleStatusChange = async (newStatus: 'new' | 'assigned' | 'in_progress' | 'customer_pending' | 'resolved' | 'tested' | 'delivered' | 'closed' | 'reopened' | 'not_related' | 'on_hold' | 'cancelled', pendingOn?: string) => {
+  const handleStatusChange = async (newStatus: TicketStatusValue, pendingOn?: string, form?: StatusFormValues) => {
     if (!currentTicket) return;
     if (newStatus === currentTicket.status && newStatus !== 'customer_pending') return;
     if (newStatus === 'closed' && hasOpenSubTickets) {
@@ -229,7 +237,11 @@ export default function ViewTicket() {
       return;
     }
     setShowStatusMenu(false);
-    if (needsDuration(newStatus, currentTicket.durationHours)) {
+    const changing = newStatus !== currentTicket.status;
+    const fields = !isCustomer && changing ? formFieldsFor(statusFlow, newStatus) : [];
+    const missingDuration = needsDuration(newStatus, currentTicket.durationHours);
+    // The status form may supply the hours; without an hours field the duration must already be set
+    if (missingDuration && !fields.some((f) => f.key === 'hours')) {
       toast.error(DURATION_REQUIRED_MESSAGE);
       return;
     }
@@ -238,13 +250,26 @@ export default function ViewTicket() {
       setShowPendingDialog(true);
       return;
     }
+    // Then the status form, when one is set up for the new status
+    if (fields.length && !form) {
+      setShowPendingDialog(false);
+      setStatusForm({ to: newStatus, pendingOn, requireHours: missingDuration });
+      return;
+    }
     setUpdatingStatus(true);
     try {
-      await dispatch(changeTicketStatus({ id: currentTicket._id, status: newStatus, pendingOn })).unwrap();
+      await dispatch(changeTicketStatus({ id: currentTicket._id, status: newStatus, pendingOn, form })).unwrap();
       setShowPendingDialog(false);
+      setStatusForm(null);
       toast.success(`Status updated to ${newStatus.replace(/_/g, ' ')}`);
+      if (form && id) {
+        // The form added a comment / files / hours / a history row — show them
+        dispatch(fetchTicketById(id));
+        dispatch(fetchTicketAttachments({ ticketId: id }));
+        dispatch(fetchTicketComments({ ticketId: id, params: { includeInternal: true } }));
+      }
     } catch {
-      toast.error('Failed to update status');
+      /* the slice shows the API's message */
     } finally {
       setUpdatingStatus(false);
     }
@@ -527,7 +552,7 @@ export default function ViewTicket() {
                 {showStatusMenu && (
                   <div className="absolute right-0 top-full mt-1.5 w-48 rounded-[0.75rem] bg-surface-container-lowest border border-border shadow-ambient py-1.5 z-50">
                     <p className="px-3.5 py-1.5 text-[10px] font-semibold text-on-surface-variant uppercase tracking-wider">Change Status</p>
-                    {ALL_STATUSES.map(s => (
+                    {ALL_STATUSES.filter((s) => s.value === currentTicket.status || allowedNext(statusFlow, currentTicket.status, bypassStatusOrder).includes(s.value)).map(s => (
                       <button
                         key={s.value}
                         onClick={() => handleStatusChange(s.value)}
@@ -556,6 +581,20 @@ export default function ViewTicket() {
                 initialId={typeof currentTicket.pendingOn === 'object' && currentTicket.pendingOn ? currentTicket.pendingOn._id : (currentTicket.pendingOn as string | null | undefined)}
                 saving={updatingStatus}
                 onConfirm={(id) => handleStatusChange('customer_pending', id)}
+              />
+            )}
+            {!isCustomer && statusForm && (
+              <StatusFormDialog
+                open
+                onOpenChange={(o) => { if (!o) setStatusForm(null); }}
+                ticketId={currentTicket._id}
+                ticketNumber={currentTicket.ticketNumber}
+                fromStatus={currentTicket.status}
+                toStatus={statusForm.to}
+                fields={formFieldsFor(statusFlow, statusForm.to)}
+                requireHours={statusForm.requireHours}
+                saving={updatingStatus}
+                onConfirm={(form) => handleStatusChange(statusForm.to, statusForm.pendingOn, form)}
               />
             )}
             {/* Customer: respond when waiting for customer input */}

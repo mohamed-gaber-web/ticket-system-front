@@ -1,3 +1,4 @@
+import type { StatusFormValues } from '@/lib/ticketStatusFlow';
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import * as ticketApi from '@/api/ticketApi';
 import { toast } from 'sonner';
@@ -107,9 +108,12 @@ export const createTicket = createAsyncThunk(
 
 export const changeTicketStatus = createAsyncThunk(
   'tickets/changeTicketStatus',
-  async ({ id, status, pendingOn }: { id: string; status: string; pendingOn?: string | null }, { rejectWithValue }) => {
+  async (
+    { id, status, pendingOn, form }: { id: string; status: string; pendingOn?: string | null; form?: StatusFormValues },
+    { rejectWithValue },
+  ) => {
     try {
-      const response = await ticketApi.updateTicketStatus(id, status, pendingOn);
+      const response = await ticketApi.updateTicketStatus(id, status, pendingOn, form);
       return response.data;
     } catch (error: any) {
       const message = error.response?.data?.message || 'Failed to update status';

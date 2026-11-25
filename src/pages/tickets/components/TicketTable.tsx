@@ -18,6 +18,9 @@ import type { ServiceType } from '@/types/serviceType.types';
 import { useAppSelector, useAppDispatch } from '@/redux/hooks/hooks';
 import { acceptTicket, fetchSubTickets, updateTicket, changeTicketStatus } from '@/redux/slices/ticketSlice';
 import { PendingOnDialog, PendingOnLine } from '@/components/tickets/PendingOnDialog';
+import { StatusFormDialog } from '@/components/tickets/StatusFormDialog';
+import { useTicketSettings } from '@/redux/hooks/useTicketSettings';
+import { allowedNext, formFieldsFor, type StatusFormValues } from '@/lib/ticketStatusFlow';
 import { TICKET_ACTIVITY_LABELS, formatIdle, idleMs, idleTone, lastActivityOf } from '@/lib/ticketActivity';
 import { DURATION_REQUIRED_MESSAGE, needsDuration } from '@/lib/ticketDuration';
 import { toast } from 'sonner';
@@ -51,6 +54,7 @@ const STATUS_OPTIONS: { value: Ticket['status']; label: string }[] = [
   { value: 'tested', label: 'Tested' },
   { value: 'resolved', label: 'Resolved' },
   { value: 'closed', label: 'Closed' },
+  { value: 'reopened', label: 'Reopened' },
   { value: 'not_related', label: 'Not Related' },
   { value: 'on_hold', label: 'On Hold' },
   { value: 'cancelled', label: 'Cancelled' },
@@ -349,8 +353,27 @@ export default function TicketTable({ tickets, onDelete, loading, ticketType }: 
   // Inline "Customer Pending" asks who we are waiting on before saving.
   const [pendingFor, setPendingFor] = useState<Ticket | null>(null);
   const [pendingSaving, setPendingSaving] = useState(false);
+  // Ticketing Setup › Status Flow: allowed next statuses + the status form
+  const { statusFlow, bypassStatusOrder } = useTicketSettings();
+  const [statusFormFor, setStatusFormFor] = useState<{ ticket: Ticket; to: string; pendingOn?: string; requireHours: boolean } | null>(null);
+  const [statusFormSaving, setStatusFormSaving] = useState(false);
+  const confirmStatusForm = async (form: StatusFormValues) => {
+    if (!statusFormFor) return;
+    setStatusFormSaving(true);
+    try {
+      await dispatch(changeTicketStatus({ id: statusFormFor.ticket._id, status: statusFormFor.to, pendingOn: statusFormFor.pendingOn, form })).unwrap();
+      setStatusFormFor(null);
+    } catch { /* toast handled by slice */ }
+    finally { setStatusFormSaving(false); }
+  };
+
   const confirmPending = async (pendingOn: string) => {
     if (!pendingFor) return;
+    if (pendingFor.status !== 'customer_pending' && formFieldsFor(statusFlow, 'customer_pending').length) {
+      setStatusFormFor({ ticket: pendingFor, to: 'customer_pending', pendingOn, requireHours: needsDuration('customer_pending', pendingFor.durationHours) });
+      setPendingFor(null);
+      return;
+    }
     setPendingSaving(true);
     try {
       await dispatch(changeTicketStatus({ id: pendingFor._id, status: 'customer_pending', pendingOn })).unwrap();
@@ -363,14 +386,18 @@ export default function TicketTable({ tickets, onDelete, loading, ticketType }: 
     setActiveEdit(null);
     if (field === 'status') {
       const t = tickets.find((x) => x._id === ticketId);
-      if (t && value !== t.status && needsDuration(value, t.durationHours)) {
+      const fields = t && value !== t.status && !isCustomer ? formFieldsFor(statusFlow, value) : [];
+      const missingDuration = Boolean(t && value !== t.status && needsDuration(value, t.durationHours));
+      // The status form may supply the hours; otherwise the duration must already be set
+      if (missingDuration && !fields.some((f) => f.key === 'hours')) {
         toast.error(DURATION_REQUIRED_MESSAGE);
         return;
       }
-    }
-    if (field === 'status' && value === 'customer_pending' && !isCustomer) {
-      const t = tickets.find((x) => x._id === ticketId) ?? null;
-      if (t) { setPendingFor(t); return; }
+      if (t && value === 'customer_pending' && !isCustomer) { setPendingFor(t); return; }
+      if (t && fields.length) {
+        setStatusFormFor({ ticket: t, to: value, requireHours: missingDuration });
+        return;
+      }
     }
     setEditSaving({ ticketId, field });
     const data: UpdateTicketData = {};
@@ -1364,6 +1391,22 @@ export default function TicketTable({ tickets, onDelete, loading, ticketType }: 
         />
       )}
 
+      {/* The status form set up for the new status (Ticketing Setup › Status Flow) */}
+      {statusFormFor && (
+        <StatusFormDialog
+          open
+          onOpenChange={(o) => { if (!o) setStatusFormFor(null); }}
+          ticketId={statusFormFor.ticket._id}
+          ticketNumber={statusFormFor.ticket.ticketNumber}
+          fromStatus={statusFormFor.ticket.status}
+          toStatus={statusFormFor.to}
+          fields={formFieldsFor(statusFlow, statusFormFor.to)}
+          requireHours={statusFormFor.requireHours}
+          saving={statusFormSaving}
+          onConfirm={confirmStatusForm}
+        />
+      )}
+
       {/* Generic inline field editor popover */}
       {activeEdit && (
         <div
@@ -1428,7 +1471,14 @@ export default function TicketTable({ tickets, onDelete, loading, ticketType }: 
           {/* Status — click-to-save list */}
           {activeEdit.field === 'status' && (
             <div className="py-1.5 max-h-72 overflow-y-auto">
-              {(isCustomer ? STATUS_OPTIONS.filter(o => o.value === 'new') : STATUS_OPTIONS).map((opt) => (
+              {(isCustomer
+                ? STATUS_OPTIONS.filter(o => o.value === 'new')
+                : (() => {
+                    const from = tickets.find((x) => x._id === activeEdit.ticketId)?.status ?? '';
+                    const next = allowedNext(statusFlow, from, bypassStatusOrder);
+                    return STATUS_OPTIONS.filter((o) => o.value === from || (next as string[]).includes(o.value));
+                  })()
+              ).map((opt) => (
                 <button
                   key={opt.value}
                   type="button"

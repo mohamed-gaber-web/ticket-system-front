@@ -334,6 +334,10 @@ export interface TicketSettings {
   rndDepartment: { _id: string; name: string } | null;
   /** Whether the caller may see R&D tickets (admin, or in the R&D department). */
   canSeeRnd: boolean;
+  /** Ticketing Setup › Status Flow (null = every move allowed, no form). */
+  statusFlow?: import('@/lib/ticketStatusFlow').StatusFlow | null;
+  /** Admins may move a ticket to any status. */
+  bypassStatusOrder?: boolean;
 }
 
 export interface UpdateTicketSettingsData {

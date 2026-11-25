@@ -7,6 +7,7 @@ import { CustomSelect } from '@/components/ui/custom-select';
 import { ConsultantSelect } from '@/components/ui/consultant-select';
 import { fetchConsultants } from '@/redux/slices/consultantSlice';
 import { useTicketSettings } from '@/redux/hooks/useTicketSettings';
+import { allowedNext, hasRequiredForm, statusLabel } from '@/lib/ticketStatusFlow';
 import { TICKET_TYPE_LABELS, ticketTypeOf } from '@/lib/ticketTypes';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { useAppDispatch, useAppSelector } from '@/redux/hooks/hooks';
@@ -92,7 +93,7 @@ export default function TicketForm({ initialData, onSubmit, isEdit = false, defa
 
   // Ticket type (staff only — customers always raise Customer tickets) and, for
   // Internal / R&D, the employee asking for the work (defaults to me).
-  const { canSeeRnd, ready: settingsReady } = useTicketSettings();
+  const { canSeeRnd, ready: settingsReady, statusFlow, bypassStatusOrder } = useTicketSettings();
   const { consultants, loading: consultantsLoading } = useAppSelector((state) => state.consultants);
   const [ticketType, setTicketType] = useState<TicketType>(isConsultant ? defaultType : 'customer');
   const [requestedBy, setRequestedBy] = useState<string>(isConsultant && !isEdit ? user?._id ?? '' : '');
@@ -788,12 +789,25 @@ export default function TicketForm({ initialData, onSubmit, isEdit = false, defa
                   { value: 'resolved', label: 'Resolved' },
                   { value: 'tested', label: 'Tested' },
                   { value: 'closed', label: 'Closed' },
+                  { value: 'reopened', label: 'Reopened' },
                   { value: 'delivered', label: 'Delivered' },
                   { value: 'not_related', label: 'Not Related' },
                   { value: 'on_hold', label: 'On Hold' },
                   { value: 'cancelled', label: 'Cancelled' },
-                ]}
+                ].filter((o) => {
+                  // Status Flow: the saved status plus the statuses it may move to
+                  const saved = initialData?.status ?? 'new';
+                  return o.value === saved || (allowedNext(statusFlow, saved, bypassStatusOrder) as string[]).includes(o.value);
+                })}
               />
+              {(() => {
+                const chosen = (formData as UpdateTicketData).status;
+                return chosen && chosen !== initialData?.status && hasRequiredForm(statusFlow, chosen) ? (
+                  <p className="text-xs text-error mt-1">
+                    {statusLabel(chosen)} needs the status form — use Change Status on the ticket page.
+                  </p>
+                ) : null;
+              })()}
             </div>
           )}
 
