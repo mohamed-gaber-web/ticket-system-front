@@ -164,3 +164,8 @@ Contracts, installments, collections, cheques, signature tracking and payment re
   - `lib/collect.ts`: money `1,250,000 USD` (Collect is USD only), compact `1.25M` / `350K`, dates `11 October 2026` (`fmtDate`, `fmtMonth`, `relDays`), labels, placeholder tokens (`{{customer}}`, `{{due_date}}`… shared with the backend).
   - `lib/collectAmountWords.ts`: amounts in English words (`amountInWords` → "Four Million Two Hundred Thousand US Dollars only").
   - `lib/collectCalc.ts`: the editor's live installment generation. It mirrors the backend's `utils/collect/calc.js`, so change both.
+
+## Ticket Status Flow
+
+Ticketing Setup › **Status Flow** (`/ticket-settings/status-flow`, `pages/ticket-settings/StatusFlowPage.tsx`, admins): per status, the statuses a ticket may move to next (chips) and the form shown when a ticket moves into it (Comment / Reason / Hours spent / Attachment, each Off · Optional · Required). Saved with `saveStatusFlow` (`ticketSettingsSlice`, `PUT /ticket-settings/status-flow`); read through `useTicketSettings().statusFlow` / `.bypassStatusOrder` (admins see every status). Rules in `lib/ticketStatusFlow.ts` mirror the backend's `utils/ticketStatusFlow.js` — change both. The ticket page's status menu, the list's inline status and the edit form only offer allowed statuses; a status with form fields opens `components/tickets/StatusFormDialog.tsx` (after `PendingOnDialog` for Customer Pending), which uploads files via `/upload` and sends `form` with `changeTicketStatus`. Hours in the form satisfy the duration rule (`requireHours` when the ticket has none). The edit form can't reach a status whose form has required fields (the API refuses it too).
+

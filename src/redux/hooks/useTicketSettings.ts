@@ -2,11 +2,16 @@ import { useEffect } from 'react';
 import { useAppDispatch, useAppSelector } from './hooks';
 import { fetchTicketSettings } from '@/redux/slices/ticketSettingsSlice';
 import type { TicketSettings } from '@/types/ticket';
+import type { StatusFlow } from '@/lib/ticketStatusFlow';
 
 export interface TicketSettingsAccess {
   /** May the current user see R&D tickets? Always false for customers and until loaded. */
   canSeeRnd: boolean;
   rndDepartment: TicketSettings['rndDepartment'];
+  /** Ticketing Setup › Status Flow (null = every move allowed, no form). */
+  statusFlow: StatusFlow | null;
+  /** Admins may move a ticket to any status. */
+  bypassStatusOrder: boolean;
   /** True once the answer is known (customers: immediately). Guards wait for this. */
   ready: boolean;
   loading: boolean;
@@ -29,12 +34,14 @@ export const useTicketSettings = (): TicketSettingsAccess => {
   }, [dispatch, userId]);
 
   if (!userId) {
-    return { canSeeRnd: false, rndDepartment: null, ready: true, loading: false, error: null };
+    return { canSeeRnd: false, rndDepartment: null, statusFlow: null, bypassStatusOrder: false, ready: true, loading: false, error: null };
   }
   const ready = loadedFor === userId && !loading;
   return {
     canSeeRnd: ready && Boolean(settings?.canSeeRnd),
     rndDepartment: settings?.rndDepartment ?? null,
+    statusFlow: settings?.statusFlow ?? null,
+    bypassStatusOrder: Boolean(settings?.bypassStatusOrder),
     ready,
     loading,
     error,

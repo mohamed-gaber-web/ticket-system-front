@@ -2,6 +2,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import { toast } from 'sonner';
 import * as ticketSettingsApi from '@/api/ticketSettingsApi';
 import type { TicketSettings, UpdateTicketSettingsData } from '@/types/ticket';
+import type { StatusFlow } from '@/lib/ticketStatusFlow';
 import { logout } from './authSlice';
 
 interface TicketSettingsState {
@@ -65,6 +66,21 @@ export const saveTicketSettings = createAsyncThunk<TicketSettings, UpdateTicketS
   },
 );
 
+export const saveStatusFlow = createAsyncThunk<TicketSettings, StatusFlow | null, { rejectValue: string }>(
+  'ticketSettings/saveStatusFlow',
+  async (flow, { rejectWithValue }) => {
+    try {
+      const settings = await ticketSettingsApi.updateStatusFlow(flow);
+      toast.success('Status flow saved');
+      return settings;
+    } catch (error) {
+      const message = errorMessage(error, 'Failed to save the status flow');
+      toast.error(message);
+      return rejectWithValue(message);
+    }
+  },
+);
+
 const ticketSettingsSlice = createSlice({
   name: 'ticketSettings',
   initialState,
@@ -95,6 +111,17 @@ const ticketSettingsSlice = createSlice({
         state.error = null;
       })
       .addCase(saveTicketSettings.rejected, (state) => {
+        state.saving = false;
+      })
+      .addCase(saveStatusFlow.pending, (state) => {
+        state.saving = true;
+      })
+      .addCase(saveStatusFlow.fulfilled, (state, action) => {
+        state.saving = false;
+        state.settings = action.payload;
+        state.error = null;
+      })
+      .addCase(saveStatusFlow.rejected, (state) => {
         state.saving = false;
       })
       .addCase(logout, () => initialState);

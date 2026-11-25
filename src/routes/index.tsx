@@ -173,6 +173,7 @@ const BusinessClassifications = lazy(() => import("@/pages/business-classificati
 const Companies = lazy(() => import("@/pages/companies/Companies"));
 const WorkingHoursPage = lazy(() => import("@/pages/working-hours/WorkingHoursPage"));
 const TicketSettingsPage = lazy(() => import("@/pages/ticket-settings/TicketSettingsPage"));
+const StatusFlowPage = lazy(() => import("@/pages/ticket-settings/StatusFlowPage"));
 const UserLogPage = lazy(() => import("@/pages/user-log/UserLogPage"));
 
 // Company Users Module
@@ -405,6 +406,7 @@ export const routes: RouteObject[] = [
       { path: "/companies", element: <ModuleRoute module="tickets"><Lazy><Companies /></Lazy></ModuleRoute> },
       { path: "/working-hours", element: <ModuleRoute module="tickets"><Lazy><WorkingHoursPage /></Lazy></ModuleRoute> },
       { path: "/ticket-settings", element: <AdminRoute><Lazy><TicketSettingsPage /></Lazy></AdminRoute> },
+      { path: "/ticket-settings/status-flow", element: <AdminRoute><Lazy><StatusFlowPage /></Lazy></AdminRoute> },
 
       // Company Users — company_admin customers only
       {

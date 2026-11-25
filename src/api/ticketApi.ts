@@ -1,3 +1,4 @@
+import type { StatusFormValues } from '@/lib/ticketStatusFlow';
 import type {
   CreateTicketData,
   UpdateTicketData,
@@ -74,8 +75,17 @@ export const updateTicket = async (id: string, payload: UpdateTicketData): Promi
 };
 
 // Update ticket status only (dedicated endpoint)
-export const updateTicketStatus = async (id: string, status: string, pendingOn?: string | null): Promise<TicketResponse> => {
-  const response = await api.patch<TicketResponse>(`/tickets/${id}/status`, { status, ...(pendingOn !== undefined && { pendingOn }) });
+export const updateTicketStatus = async (
+  id: string,
+  status: string,
+  pendingOn?: string | null,
+  form?: StatusFormValues,
+): Promise<TicketResponse> => {
+  const response = await api.patch<TicketResponse>(`/tickets/${id}/status`, {
+    status,
+    ...(pendingOn !== undefined && { pendingOn }),
+    ...(form && { form }),
+  });
   return response.data;
 };
 

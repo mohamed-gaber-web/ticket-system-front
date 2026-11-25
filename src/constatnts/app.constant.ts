@@ -46,6 +46,7 @@ import {
   Send,
   Share2,
   FlaskConical,
+  GitBranch,
   FileSignature,
   Tags,
   KeyRound,
@@ -233,6 +234,7 @@ const TICKETING_CONFIG_GROUP: NavLink = {
     ...MODULES_GROUP.children,
     { name: "Working Hours", path: "/working-hours", icon: CalendarClock },
     { name: "R&D Settings", path: "/ticket-settings", icon: FlaskConical, minRole: "admin" },
+    { name: "Status Flow", path: "/ticket-settings/status-flow", icon: GitBranch, minRole: "admin" },
   ],
 };
 
