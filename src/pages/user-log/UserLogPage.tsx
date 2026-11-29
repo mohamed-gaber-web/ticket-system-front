@@ -19,6 +19,7 @@ const ACTIONS = [
   { _id: 'delete', name: 'Deleted' },
   { _id: 'login', name: 'Sign in' },
   { _id: 'logout', name: 'Sign out' },
+  { _id: 'visit', name: 'Opened the system' },
 ];
 
 const ACTION_STYLE: Record<string, string> = {
@@ -27,6 +28,7 @@ const ACTION_STYLE: Record<string, string> = {
   delete: 'bg-red-100 text-red-700',
   login: 'bg-surface-container text-on-surface-variant',
   logout: 'bg-surface-container text-on-surface-variant',
+  visit: 'bg-surface-container text-on-surface-variant',
 };
 
 const dayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
@@ -37,7 +39,7 @@ const hours = (h: number | null | undefined) =>
 
 /**
  * User Log — every change an employee made (who, when, what, which ticket and
- * the ticket's duration). Employees only; customers never see it.
+ * the ticket's duration). Admins and managers only; customers never see it.
  */
 export default function UserLogPage() {
   const [filters, setFilters] = useState<UserLogFilters>({ users: [], modules: [] });
@@ -81,7 +83,15 @@ export default function UserLogPage() {
     };
   }, [page, users, modules, actions, typed, from, to, reload]);
 
-  const userItems = useMemo(() => filters.users.map((u) => ({ _id: u._id, name: u.name || u.email })), [filters.users]);
+  // Every employee is listed; the hint says who has no activity yet or is inactive
+  const userItems = useMemo(
+    () =>
+      filters.users.map((u) => {
+        const hint = u.active === false ? ' (inactive)' : u.lastActivity === null ? ' (no activity yet)' : '';
+        return { _id: u._id, name: `${u.name || u.email}${hint}` };
+      }),
+    [filters.users],
+  );
   const moduleItems = useMemo(() => filters.modules.map((m) => ({ _id: m, name: m })), [filters.modules]);
 
   const hasFilters = users.length || modules.length || actions.length || ticket || search || from || to;
@@ -113,7 +123,7 @@ export default function UserLogPage() {
           <h1 className="display-sm text-on-surface flex items-center gap-2">
             <History className="w-6 h-6" /> User Log
           </h1>
-          <p className="text-on-surface-variant mt-1">Every change made by employees — who, when, what changed, the ticket and its duration</p>
+          <p className="text-on-surface-variant mt-1">Every change made by employees — who, when, what changed, the ticket and its duration — plus sign-ins and the first time each day they open the system</p>
         </div>
         <Button variant="outline" onClick={() => setReload((n) => n + 1)} disabled={loading}>
           <RotateCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} /> Refresh

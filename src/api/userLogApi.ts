@@ -6,7 +6,7 @@ export interface UserLogChange {
   to: string;
 }
 
-export type UserLogAction = 'create' | 'update' | 'delete' | 'login' | 'logout';
+export type UserLogAction = 'create' | 'update' | 'delete' | 'login' | 'logout' | 'visit';
 
 export interface UserLogEntry {
   _id: string;
@@ -46,7 +46,8 @@ export interface UserLogPage {
 }
 
 export interface UserLogFilters {
-  users: { _id: string; name: string; email: string }[];
+  /** Every employee (plus former ones still in the log) */
+  users: { _id: string; name: string; email: string; active?: boolean; lastActivity?: string | null }[];
   modules: string[];
 }
 

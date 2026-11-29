@@ -301,7 +301,7 @@ export const routes: RouteObject[] = [
       { path: "/", element: <RootRouter /> },
       { path: "/home", element: <EmployeeRoute><Lazy><MyHome /></Lazy></EmployeeRoute> },
       // User Log — every employee change; employees only, never customers
-      { path: "/user-log", element: <EmployeeRoute><Lazy><UserLogPage /></Lazy></EmployeeRoute> },
+      { path: "/user-log", element: <ManagerRoute><Lazy><UserLogPage /></Lazy></ManagerRoute> },
       { path: "/dashboard", element: <DashboardRouter /> },
 
       // Meeting Book (calendar)

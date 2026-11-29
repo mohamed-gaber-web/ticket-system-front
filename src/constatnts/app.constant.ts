@@ -438,7 +438,8 @@ const EMPLOYEE_NAV: NavEntry[] = [
   { module: "collect", link: FINANCE_GROUP },
   { module: "any", link: HR_GROUP },
   { module: "any", link: MY_REQUESTS_GROUP },
-  { module: "any", link: USER_LOG_LINK },
+  // Admins and managers only (the API enforces it too); never customers
+  { module: "any", link: USER_LOG_LINK, minRole: "manager" },
 ];
 
 const rankOk = (minRole: NavRank | undefined, access: Access) => {
