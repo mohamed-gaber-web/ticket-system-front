@@ -9,6 +9,7 @@ import { fetchIndustrySectors } from '@/redux/slices/industrySectorSlice';
 import { fetchCountries } from '@/redux/slices/countrySlice';
 import { fetchBusinessClassifications } from '@/redux/slices/businessClassificationSlice';
 import * as teleSalesApi from '@/api/teleSalesApi';
+import { runInBatches } from '@/lib/bulkBatches';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { StatusUpdateForm } from '@/components/tele-sales/StatusUpdateForm';
@@ -94,6 +95,8 @@ export function BulkEditDialog({ open, ids, canReassign, stage, onClose, onDone 
   const [tagsAdd, setTagsAdd] = useState('');
   const [tagsRemove, setTagsRemove] = useState('');
   const [saving, setSaving] = useState(false);
+  // Records done so far; a large selection is saved in several requests.
+  const [processed, setProcessed] = useState(0);
   const [result, setResult] = useState<BulkUpdateLeadsResponse | null>(null);
 
   useEffect(() => {
@@ -120,18 +123,24 @@ export function BulkEditDialog({ open, ids, canReassign, stage, onClose, onDone 
 
   const run = async (body: Omit<BulkUpdateLeadsRequest, 'ids'>) => {
     setSaving(true);
+    setProcessed(0);
     try {
-      const r = await teleSalesApi.bulkUpdateLeads({ ids, ...body });
-      setResult(r);
+      const r = await runInBatches(ids, (batch) => teleSalesApi.bulkUpdateLeads({ ids: batch, ...body }), setProcessed);
+      if (r.error) {
+        const message = (r.error as { response?: { data?: { message?: string } } }).response?.data?.message;
+        toast.error(message || 'Bulk update failed');
+        // Nothing was saved before the failure: keep the form for another try.
+        if (r.processed === 0) return;
+      }
+      const message = `Updated ${r.updated.toLocaleString()} of ${count.toLocaleString()} record${count === 1 ? '' : 's'}`
+        + (r.error ? ` — stopped by an error after ${r.processed.toLocaleString()}` : '');
+      setResult({ success: !r.error, message, total: count, updated: r.updated, skipped: r.skipped });
       if (r.updated > 0) {
-        toast.success(r.message);
+        if (!r.error) toast.success(message);
         onDone();
-      } else {
+      } else if (!r.error) {
         toast.error('No record was updated');
       }
-    } catch (err) {
-      const message = (err as { response?: { data?: { message?: string } } }).response?.data?.message;
-      toast.error(message || 'Bulk update failed');
     } finally {
       setSaving(false);
     }
@@ -168,10 +177,10 @@ export function BulkEditDialog({ open, ids, canReassign, stage, onClose, onDone 
               <Layers className="w-5 h-5 text-primary" /> Bulk Edit
             </h2>
             <p className="text-sm text-on-surface-variant mt-0.5">
-              {count} selected record{count === 1 ? '' : 's'} — only the changes you choose are applied
+              {count.toLocaleString()} selected record{count === 1 ? '' : 's'} — only the changes you choose are applied
             </p>
           </div>
-          <button onClick={onClose} aria-label="Close" className="p-2 rounded-xl hover:bg-surface-container text-on-surface-variant">
+          <button onClick={onClose} disabled={saving} aria-label="Close" className="p-2 rounded-xl hover:bg-surface-container text-on-surface-variant">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -308,7 +317,12 @@ export function BulkEditDialog({ open, ids, canReassign, stage, onClose, onDone 
         </div>
 
         <div className="flex justify-end gap-3 px-7 py-4 border-t border-outline-variant/20 bg-surface-container-lowest">
-          <Button variant="outline" onClick={onClose}>{result ? 'Done' : 'Cancel'}</Button>
+          {saving && count > processed && (
+            <p className="mr-auto self-center text-sm text-on-surface-variant" role="status">
+              Saving {processed.toLocaleString()} of {count.toLocaleString()} — keep this page open
+            </p>
+          )}
+          <Button variant="outline" onClick={onClose} disabled={saving}>{result ? 'Done' : 'Cancel'}</Button>
           {!result && tab === 'fields' && (
             <Button onClick={applyFields} disabled={saving}>
               {saving ? 'Saving…' : `Apply to ${count} record${count === 1 ? '' : 's'}`}
