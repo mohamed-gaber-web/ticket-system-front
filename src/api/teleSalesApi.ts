@@ -118,6 +118,10 @@ export const getLeadAccountContacts = (accountId: string): Promise<{ success: bo
 export const bulkUpdateLeads = (data: BulkUpdateLeadsRequest): Promise<BulkUpdateLeadsResponse> =>
   api.post('/leads/bulk', data).then((r) => r.data);
 
+/** The ids of every record matching the list filters, on all pages (managers and admins). */
+export const getLeadIds = (params: LeadQueryParams): Promise<{ success: boolean; total: number; data: string[] }> =>
+  api.get('/leads/ids', { params }).then((r) => r.data);
+
 /** Permanently delete many records; ones the caller may not delete are skipped. */
 export const bulkDeleteLeads = (ids: string[]): Promise<BulkDeleteLeadsResponse> =>
   api.post('/leads/bulk-delete', { ids }).then((r) => r.data);

@@ -9,7 +9,7 @@ import { DOC_PLACEHOLDERS, apiError } from '@/lib/collect';
 import { ErrorState, Field, INPUT, Loading, Panel, Select, TEXTAREA } from '@/components/collect/CollectUi';
 import { ClauseLibraryEditor } from './ClauseLibraryEditor';
 import { ReadOnlyNote } from './ReadOnlyNote';
-import type { CollectSettings, DocumentSettings as Doc } from '@/types/collect.types';
+import type { ArabicCompany, CollectSettings, DocumentSettings as Doc } from '@/types/collect.types';
 
 const MAX_BYTES = 1.5 * 1024 * 1024;
 
@@ -25,6 +25,17 @@ const readImage = (file: File) =>
 
 const TEXT_FIELDS: { key: keyof Doc; label: string; area?: boolean; hint?: string }[] = [
   { key: 'title', label: 'Contract title' },
+  { key: 'legalName', label: 'Company legal name' },
+  { key: 'legalForm', label: 'Legal form' },
+  { key: 'cr', label: 'Commercial registration no.' },
+  { key: 'crOffice', label: 'Commercial registry office' },
+  { key: 'taxNo', label: 'Tax ID' },
+  { key: 'address', label: 'Address' },
+  { key: 'signer', label: 'Signatory name' },
+  { key: 'signerTitle', label: 'Signatory title' },
+];
+
+const ARABIC_FIELDS: { key: keyof ArabicCompany; label: string }[] = [
   { key: 'legalName', label: 'Company legal name' },
   { key: 'legalForm', label: 'Legal form' },
   { key: 'cr', label: 'Commercial registration no.' },
@@ -190,6 +201,18 @@ export function DocumentSettings() {
           </div>
 
           <div className="space-y-3 rounded-[0.75rem] bg-surface-container-low p-3">
+            <h3 className="text-sm font-semibold text-on-surface">First party on the Arabic agreements</h3>
+            <p className="text-xs text-on-surface-variant">Printed on the Implementation, Integration and SLA agreements. The fields above are for the general English contract.</p>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {ARABIC_FIELDS.map((f) => (
+                <Field key={f.key} label={f.label} htmlFor={`ds-ar-${f.key}`}>
+                  <input id={`ds-ar-${f.key}`} dir="auto" className={INPUT} value={doc.ar?.[f.key] ?? ''} onChange={(e) => set('ar', { ...doc.ar, [f.key]: e.target.value })} />
+                </Field>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-3 rounded-[0.75rem] bg-surface-container-low p-3">
             <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
               <input type="checkbox" className="accent-primary" checked={doc.showVat} onChange={(e) => set('showVat', e.target.checked)} />
               Show the VAT table in the contract value clause
@@ -225,7 +248,7 @@ export function DocumentSettings() {
         </fieldset>
       </Panel>
 
-      <ClauseLibraryEditor initial={settings.clauses} types={types} readOnly={ro} onSaved={setSettings} />
+      <ClauseLibraryEditor initial={settings.clauses} types={types.filter((t) => (t.layout ?? 'standard') === 'standard')} readOnly={ro} onSaved={setSettings} />
     </div>
   );
 }

@@ -3,10 +3,11 @@ import { toast } from 'sonner';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { useAppSelector } from '@/redux/hooks/hooks';
 import { createContractType, updateContractType } from '@/api/collectApi';
-import { ANCHOR_LABELS, BILLING_LABELS, apiError } from '@/lib/collect';
+import { ANCHOR_LABELS, BILLING_LABELS, LAYOUT_LABELS, SCOPE_HINT, apiError } from '@/lib/collect';
 import { Field, INPUT, Modal, Select, TableBox, TD, TEXTAREA, TH } from '@/components/collect/CollectUi';
-import type { BillingMode, ContractType, Phase, PhaseAnchor } from '@/types/collect.types';
+import type { AgreementForm, BillingMode, ContractLayout, ContractType, Phase, PhaseAnchor } from '@/types/collect.types';
 
 const PHASES_SUM = 'The phase percentages must add up to 100%';
 
@@ -24,6 +25,8 @@ const blank = (): Draft => ({
   needsGuarantee: false,
   defaultScope: '',
   paymentTerms: '',
+  layout: 'standard',
+  form: null,
   active: true,
 });
 
@@ -39,6 +42,8 @@ const fromType = (t: ContractType): Draft => ({
   needsGuarantee: t.needsGuarantee,
   defaultScope: t.defaultScope,
   paymentTerms: t.paymentTerms,
+  layout: t.layout ?? 'standard',
+  form: t.form ? { ...t.form, clauses: t.form.clauses.map((c) => ({ ...c })) } : null,
   active: t.active,
 });
 
@@ -50,6 +55,21 @@ export function TypeEditorDialog({ open, type, onClose, onSaved }: { open: boole
   useEffect(() => {
     if (open) setD(type ? fromType(type) : blank());
   }, [open, type]);
+
+  const allTypes = useAppSelector((s) => s.collect.meta?.types ?? []);
+  const agreement = !!d.layout && d.layout !== 'standard';
+  const form: AgreementForm = d.form ?? { title: '', preamble: '', clauses: [] };
+  const setForm = (p: Partial<AgreementForm>) => setD((x) => ({ ...x, form: { ...form, ...p } }));
+  const setClause = (i: number, p: Partial<AgreementForm['clauses'][number]>) => setForm({ clauses: form.clauses.map((c, k) => (k === i ? { ...c, ...p } : c)) });
+  // A type switched to an agreement form starts from the texts of an existing one.
+  const changeLayout = (layout: ContractLayout) => {
+    const like = allTypes.find((t) => t.layout === layout && t.form);
+    setD((x) => ({
+      ...x,
+      layout,
+      ...(like && !x.form?.clauses.length ? { form: like.form, defaultScope: x.defaultScope || like.defaultScope, paymentTerms: x.paymentTerms || like.paymentTerms } : {}),
+    }));
+  };
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const setPhase = (i: number, p: Partial<Phase>) => set('phases', d.phases.map((x, k) => (k === i ? { ...x, ...p } : x)));
@@ -108,6 +128,16 @@ export function TypeEditorDialog({ open, type, onClose, onSaved }: { open: boole
           </Select>
         </Field>
       </div>
+
+      <Field label="Printed form" htmlFor="te-layout">
+        <Select id="te-layout" value={d.layout ?? 'standard'} onChange={(e) => changeLayout(e.target.value as ContractLayout)}>
+          {(Object.keys(LAYOUT_LABELS) as ContractLayout[]).map((l) => (
+            <option key={l} value={l}>
+              {LAYOUT_LABELS[l]}
+            </option>
+          ))}
+        </Select>
+      </Field>
 
       {d.billingMode === 'phases' && (
         <div className="space-y-2">
@@ -204,12 +234,39 @@ export function TypeEditorDialog({ open, type, onClose, onSaved }: { open: boole
         </label>
       </div>
 
-      <Field label="Default scope of work" htmlFor="te-scope" hint="One item per line — copied into new contracts, where it can be edited">
-        <textarea id="te-scope" rows={5} className={TEXTAREA} value={d.defaultScope} onChange={(e) => set('defaultScope', e.target.value)} />
+      <Field label="Default scope of work" htmlFor="te-scope" hint={agreement ? SCOPE_HINT : 'One item per line — copied into new contracts, where it can be edited'}>
+        <textarea id="te-scope" dir="auto" rows={agreement ? 12 : 5} className={TEXTAREA} value={d.defaultScope} onChange={(e) => set('defaultScope', e.target.value)} />
       </Field>
-      <Field label="Payment terms for this type" htmlFor="te-terms" hint="One term per line — you can use {{period_months}} and {{uplift_pct}}">
-        <textarea id="te-terms" rows={4} className={TEXTAREA} value={d.paymentTerms} onChange={(e) => set('paymentTerms', e.target.value)} />
+      <Field label="Payment terms for this type" htmlFor="te-terms" hint={agreement ? 'One term per line — numbered in the payment clause' : 'One term per line — you can use {{period_months}} and {{uplift_pct}}'}>
+        <textarea id="te-terms" dir="auto" rows={4} className={TEXTAREA} value={d.paymentTerms} onChange={(e) => set('paymentTerms', e.target.value)} />
       </Field>
+
+      {agreement && (
+        <div className="space-y-3">
+          <h3 className="text-sm font-semibold text-on-surface">Agreement texts</h3>
+          <p className="text-xs text-on-surface-variant">Printed in every contract of this type that has no clauses of its own. The parties, prices, payment schedule and signatures are filled from the contract.</p>
+          <Field label="Cover title" htmlFor="te-form-title">
+            <input id="te-form-title" dir="auto" className={INPUT} value={form.title} onChange={(e) => setForm({ title: e.target.value })} />
+          </Field>
+          <Field label="Preamble" htmlFor="te-form-pre" hint="One paragraph per line">
+            <textarea id="te-form-pre" dir="auto" rows={5} className={TEXTAREA} value={form.preamble} onChange={(e) => setForm({ preamble: e.target.value })} />
+          </Field>
+          {form.clauses.map((c, i) => (
+            <div key={i} className="space-y-2 rounded-[0.75rem] bg-surface-container-low p-3">
+              <div className="flex items-center gap-2">
+                <input aria-label={`Clause ${i + 1} title`} dir="auto" className={cn(INPUT, 'font-semibold')} value={c.title} onChange={(e) => setClause(i, { title: e.target.value })} />
+                <Button type="button" size="icon-sm" variant="ghost" aria-label="Delete clause" onClick={() => setForm({ clauses: form.clauses.filter((_, k) => k !== i) })}>
+                  <Trash2 className="text-error" />
+                </Button>
+              </div>
+              <textarea aria-label={`Clause ${i + 1} text`} dir="auto" rows={Math.min(8, c.body.split('\n').length + 2)} className={TEXTAREA} value={c.body} onChange={(e) => setClause(i, { body: e.target.value })} />
+            </div>
+          ))}
+          <Button type="button" size="sm" variant="outline" onClick={() => setForm({ clauses: [...form.clauses, { title: '', body: '' }] })}>
+            <Plus /> Add clause
+          </Button>
+        </div>
+      )}
     </Modal>
   );
 }

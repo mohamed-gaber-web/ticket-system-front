@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 import { ArrowDown, ArrowUp, FileDown, Loader2, Plus, RotateCcw, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { initContractDocument, resetContractDocument, saveContractDocument } from '@/api/collectApi';
-import { apiError } from '@/lib/collect';
+import { SCOPE_HINT, apiError } from '@/lib/collect';
 import { Chip, ConfirmButton, ErrorState, Field, INPUT, Loading, Modal, TEXTAREA } from '@/components/collect/CollectUi';
 import type { ContractDetail, ContractDocument } from '@/types/collect.types';
 
@@ -119,6 +119,7 @@ export function ClauseEditorDialog({
     }
   };
 
+  const agreement = (contract.type?.layout ?? 'standard') !== 'standard';
   const heading = contract.document ? `Edit contract clauses — ${contract.no}` : `Customize contract clauses — ${contract.no}`;
 
   if (phase === 'choose') {
@@ -174,25 +175,27 @@ export function ClauseEditorDialog({
         <div className="space-y-4">
           <div className="grid gap-3 md:grid-cols-2">
             <Field label="Contract title" htmlFor="ce-title">
-              <input id="ce-title" className={INPUT} value={title} onChange={(e) => setTitle(e.target.value)} />
+              <input id="ce-title" dir="auto" className={INPUT} value={title} onChange={(e) => setTitle(e.target.value)} />
             </Field>
           </div>
           <Field label="Preamble (one paragraph per line)" htmlFor="ce-pre">
-            <textarea id="ce-pre" rows={4} className={TEXTAREA} value={preamble} onChange={(e) => setPreamble(e.target.value)} />
+            <textarea id="ce-pre" rows={4} dir="auto" className={TEXTAREA} value={preamble} onChange={(e) => setPreamble(e.target.value)} />
           </Field>
-          <Field label="Scope of work & deliverables (one item per line)" htmlFor="ce-scope">
-            <textarea id="ce-scope" rows={5} className={TEXTAREA} value={scope} onChange={(e) => setScope(e.target.value)} />
+          <Field label="Scope of work & deliverables (one item per line)" htmlFor="ce-scope" hint={agreement ? SCOPE_HINT : undefined}>
+            <textarea id="ce-scope" rows={5} dir="auto" className={TEXTAREA} value={scope} onChange={(e) => setScope(e.target.value)} />
           </Field>
           <div className="grid gap-3 md:grid-cols-2">
             <Field label="Payment terms for this contract type" htmlFor="ce-type">
-              <textarea id="ce-type" rows={5} className={TEXTAREA} value={typeTerms} onChange={(e) => setTypeTerms(e.target.value)} />
+              <textarea id="ce-type" rows={5} dir="auto" className={TEXTAREA} value={typeTerms} onChange={(e) => setTypeTerms(e.target.value)} />
             </Field>
-            <Field label="General payment terms" htmlFor="ce-pay">
-              <textarea id="ce-pay" rows={5} className={TEXTAREA} value={payTerms} onChange={(e) => setPayTerms(e.target.value)} />
-            </Field>
+            {!agreement && (
+              <Field label="General payment terms" htmlFor="ce-pay">
+                <textarea id="ce-pay" rows={5} dir="auto" className={TEXTAREA} value={payTerms} onChange={(e) => setPayTerms(e.target.value)} />
+              </Field>
+            )}
           </div>
           <Field label="Special terms for this contract" htmlFor="ce-notes">
-            <textarea id="ce-notes" rows={3} className={TEXTAREA} value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <textarea id="ce-notes" rows={3} dir="auto" className={TEXTAREA} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Field>
 
           <div className="space-y-2">
@@ -210,6 +213,7 @@ export function ClauseEditorDialog({
                     <span className="w-6 shrink-0 text-xs font-bold tabular-nums text-on-surface-variant">{i + 1}</span>
                     <input
                       aria-label={`Clause ${i + 1} title`}
+                      dir="auto"
                       className={`${INPUT} min-w-[12rem] flex-1 font-semibold`}
                       value={cl.title}
                       onChange={(e) => patch(cl.key, { title: e.target.value })}
@@ -232,7 +236,7 @@ export function ClauseEditorDialog({
                   <textarea
                     aria-label={`Clause ${i + 1} text`}
                     rows={Math.min(10, Math.max(3, cl.body.split('\n').length + 1))}
-                    className={TEXTAREA}
+                    dir="auto" className={TEXTAREA}
                     value={cl.body}
                     onChange={(e) => patch(cl.key, { body: e.target.value })}
                   />

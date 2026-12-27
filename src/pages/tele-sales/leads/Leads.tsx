@@ -5,7 +5,7 @@ import { fetchLeads, deleteLead, importLeads, convertLead, fetchLeadStats } from
 import { fetchAgents } from '@/redux/slices/teleSalesAgentsSlice';
 import { fetchTeams } from '@/redux/slices/teleSalesTeamsSlice';
 import { fetchIndustrySectors } from '@/redux/slices/industrySectorSlice';
-import { bulkDeleteLeads, deleteAllDataLeads, getLeadFilterOptions } from '@/api/teleSalesApi';
+import { bulkDeleteLeads, deleteAllDataLeads, getLeadFilterOptions, getLeadIds } from '@/api/teleSalesApi';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { MultiSelect, type MultiSelectItem } from '@/components/ui/multi-select';
@@ -34,8 +34,6 @@ import { isSuperAdmin, isCrossTeamReader, isReadOnly, canManageTeam, ownTeamId, 
 const LEAD_SOURCES: LeadSource[] = ['LinkedIn', 'Website', 'Referral', 'Cold Call', 'Exhibition', 'Partner', 'Other'];
 
 const PAGE_SIZE_OPTIONS = [25, 50, 100, 200, 500, 1000];
-/** Bulk edit's per-request cap (BULK_MAX in the API); bulk delete takes a whole page. */
-const BULK_EDIT_MAX = 200;
 /** A local calendar day's start / end as an ISO instant, so ranges follow the user's timezone. */
 const dayStart = (d: string) => (d ? new Date(`${d}T00:00:00`).toISOString() : undefined);
 const dayEnd = (d: string) => (d ? new Date(`${d}T23:59:59.999`).toISOString() : undefined);
@@ -129,6 +127,7 @@ export default function Leads({ lockedStatus, stage = 'Lead' }: LeadsProps = {})
   // Values the free-text filters offer, from the records of this tab.
   const [filterOptions, setFilterOptions] = useState<LeadFilterOptions>(NO_FILTER_OPTIONS);
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [loadingAllIds, setLoadingAllIds] = useState(false);
   const [page, setPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(PAGE_SIZE_OPTIONS[0]);
   const [showFilters, setShowFilters] = useState(false);
@@ -361,6 +360,22 @@ export default function Leads({ lockedStatus, stage = 'Lead' }: LeadsProps = {})
     }
   };
 
+  // "Edit / Assign All" on the Data tab: the Bulk Edit dialog over every record
+  // matching the current filters, on all pages.
+  const handleEditAll = async () => {
+    setLoadingAllIds(true);
+    try {
+      const { data } = await getLeadIds(query);
+      if (data.length === 0) toast.error('No records match the current filters');
+      else setBulkIds(data);
+    } catch (error) {
+      const message = (error as { response?: { data?: { message?: string } } }).response?.data?.message;
+      toast.error(message || 'Failed to load the records');
+    } finally {
+      setLoadingAllIds(false);
+    }
+  };
+
   // "Delete All" on the Data tab: every record matching the current filters (the
   // whole tab with none), not only this page. Typed confirmation, since it can
   // be thousands of records.
@@ -522,6 +537,11 @@ export default function Leads({ lockedStatus, stage = 'Lead' }: LeadsProps = {})
                   <Upload className="w-4 h-4" /> Import
                 </Button>
               )}
+              {canManage && stage === 'Data' && total > 0 && (
+                <Button variant="outline" onClick={handleEditAll} disabled={loadingAllIds || bulkDeleting} className="gap-2">
+                  <UserCheck className="w-4 h-4" /> {loadingAllIds ? 'Loading…' : activeFilters > 0 || search ? 'Edit / Assign All Filtered' : 'Edit / Assign All'}
+                </Button>
+              )}
               {/* Deleting is for admins and the sales manager, as on a single row. */}
               {canManage && stage === 'Data' && total > 0 && (
                 <Button variant="destructive" onClick={handleDeleteAll} disabled={bulkDeleting} className="gap-2">
@@ -668,13 +688,11 @@ export default function Leads({ lockedStatus, stage = 'Lead' }: LeadsProps = {})
       {!readOnly && selected.length > 0 && (
         <div className="flex items-center gap-3 flex-wrap rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3" role="region" aria-label="Bulk actions">
           <span className="text-sm font-semibold text-on-surface">{selected.length} selected</span>
-          <Button size="sm" onClick={() => setBulkIds(selected)} className="gap-2"
-            disabled={selected.length > BULK_EDIT_MAX} title={selected.length > BULK_EDIT_MAX ? `Bulk edit works on up to ${BULK_EDIT_MAX} records at once` : undefined}>
+          <Button size="sm" onClick={() => setBulkIds(selected)} className="gap-2">
             <Layers className="w-4 h-4" /> Bulk Edit
           </Button>
           {canManage && (
-            <Button size="sm" variant="outline" onClick={() => setBulkIds(selected)} className="gap-2"
-              disabled={selected.length > BULK_EDIT_MAX} title={selected.length > BULK_EDIT_MAX ? `Reassign works on up to ${BULK_EDIT_MAX} records at once` : undefined}>
+            <Button size="sm" variant="outline" onClick={() => setBulkIds(selected)} className="gap-2">
               <UserCheck className="w-4 h-4" /> Reassign
             </Button>
           )}

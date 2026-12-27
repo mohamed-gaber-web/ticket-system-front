@@ -19,6 +19,48 @@ export interface Phase {
   offset: number;
 }
 
+/** The printed form: the general English contract, or one of the Arabic agreements. */
+export type AgreementLayout = 'implementation' | 'integration' | 'sla';
+export type ContractLayout = 'standard' | AgreementLayout;
+
+export interface AgreementForm {
+  title: string;
+  preamble: string;
+  clauses: { title: string; body: string }[];
+}
+
+/** What the agreement forms print beyond the general contract fields. */
+export interface Agreement {
+  issueDate: string | null;
+  subject: string;
+  system: string;
+  signerTitle: string;
+  items: { name: string; qty: number; unitPrice: number }[];
+  discountPct: number;
+}
+
+/** The company's identity as printed on the Arabic agreements. */
+export interface ArabicCompany {
+  legalName?: string;
+  legalForm?: string;
+  cr?: string;
+  crOffice?: string;
+  taxNo?: string;
+  address?: string;
+  signer?: string;
+  signerTitle?: string;
+}
+
+/** A customer's Arabic details; a blank falls back to the general field. */
+export interface ArabicCustomer {
+  name?: string;
+  legalForm?: string;
+  crOffice?: string;
+  address?: string;
+  signer?: string;
+  signerTitle?: string;
+}
+
 export interface ContractType {
   id: string;
   key: string;
@@ -33,6 +75,9 @@ export interface ContractType {
   needsGuarantee: boolean;
   defaultScope: string;
   paymentTerms: string;
+  /** Missing on types saved before the agreement forms existed = standard. */
+  layout?: ContractLayout;
+  form?: AgreementForm | null;
   active: boolean;
   contractCount?: number;
 }
@@ -94,6 +139,7 @@ export interface DocumentSettings {
   courtEG: string;
   lawSA: string;
   courtSA: string;
+  ar?: ArabicCompany;
 }
 
 export interface CollectSettings {
@@ -125,6 +171,7 @@ export interface Customer {
   address: string;
   signer: string;
   signerTitle: string;
+  ar?: ArabicCustomer;
   inCollect: boolean;
   contractCount?: number;
 }
@@ -244,6 +291,7 @@ export interface ChequeInput {
 export interface ContractDetail extends ContractSummary {
   scope: string;
   notes: string;
+  agreement: Agreement | null;
   document: ContractDocument | null;
   signature: Signature;
   installments: Installment[];
@@ -269,6 +317,7 @@ export interface ContractInput {
   deliveryDate: string;
   scope: string;
   notes: string;
+  agreement: Agreement | null;
   installments?: { _id?: string; name: string; dueDate: string; amount: number | string }[];
 }
 
