@@ -4,6 +4,7 @@ import { FileDown, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { getCollectSettings, getContract } from '@/api/collectApi';
 import { buildContractHtml, contractPdfFileName } from '@/lib/collectDocument';
+import { buildAgreementHtml } from '@/lib/collectAgreement';
 import { apiError } from '@/lib/collect';
 import { ErrorState, Loading, Modal } from '@/components/collect/CollectUi';
 
@@ -29,7 +30,8 @@ export function ContractPdfDialog({ contractId, open, onClose }: { contractId: s
       .then(([c, s]) => {
         if (!alive) return;
         setFileName(contractPdfFileName(c));
-        setHtml(buildContractHtml(c, s, c.today, window.location.origin));
+        const layout = c.type?.layout ?? 'standard';
+        setHtml(layout === 'standard' ? buildContractHtml(c, s, c.today, window.location.origin) : buildAgreementHtml(c, s, layout, c.today, window.location.origin));
       })
       .catch((e) => alive && setError(apiError(e, 'Could not prepare the contract for printing')));
     return () => {

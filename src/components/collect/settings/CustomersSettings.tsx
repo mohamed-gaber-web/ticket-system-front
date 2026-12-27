@@ -7,7 +7,7 @@ import { collectChanged } from '@/redux/slices/collectSlice';
 import { createCollectCustomer, getCollectCustomers, removeCollectCustomer, updateCollectCustomer } from '@/api/collectApi';
 import { CURRENCIES, CURRENCY_LABELS, apiError } from '@/lib/collect';
 import { ConfirmButton, EmptyState, ErrorState, Field, INPUT, Loading, Modal, Panel, Select, TableBox, TD, TDN, TH } from '@/components/collect/CollectUi';
-import type { Currency, Customer, CustomerInput } from '@/types/collect.types';
+import type { ArabicCustomer, Currency, Customer, CustomerInput } from '@/types/collect.types';
 
 const blank = (): CustomerInput => ({
   name: '',
@@ -23,6 +23,7 @@ const blank = (): CustomerInput => ({
   address: '',
   signer: '',
   signerTitle: '',
+  ar: {},
 });
 
 const inputOf = (c: Customer): CustomerInput => ({
@@ -39,9 +40,10 @@ const inputOf = (c: Customer): CustomerInput => ({
   address: c.address ?? '',
   signer: c.signer ?? '',
   signerTitle: c.signerTitle ?? '',
+  ar: { ...c.ar },
 });
 
-const FIELDS: { key: keyof CustomerInput; label: string; wide?: boolean }[] = [
+const FIELDS: { key: Exclude<keyof CustomerInput, 'ar'>; label: string; wide?: boolean }[] = [
   { key: 'contactName', label: 'Contact person' },
   { key: 'email', label: 'E-mail' },
   { key: 'country', label: 'Country' },
@@ -50,6 +52,15 @@ const FIELDS: { key: keyof CustomerInput; label: string; wide?: boolean }[] = [
   { key: 'cr', label: 'Commercial registration no.' },
   { key: 'crOffice', label: 'Commercial registry office' },
   { key: 'taxNo', label: 'Tax ID' },
+  { key: 'signer', label: 'Signatory name' },
+  { key: 'signerTitle', label: 'Signatory title' },
+  { key: 'address', label: 'Address', wide: true },
+];
+
+const ARABIC_FIELDS: { key: keyof ArabicCustomer; label: string; wide?: boolean }[] = [
+  { key: 'name', label: 'Customer name' },
+  { key: 'legalForm', label: 'Legal form' },
+  { key: 'crOffice', label: 'Commercial registry office' },
   { key: 'signer', label: 'Signatory name' },
   { key: 'signerTitle', label: 'Signatory title' },
   { key: 'address', label: 'Address', wide: true },
@@ -128,6 +139,17 @@ function CustomerDialog({ open, customer, onClose, onSaved }: { open: boolean; c
             <input id={`cu-${x.key}`} className={INPUT} value={f[x.key]} onChange={(e) => set(x.key, e.target.value as never)} />
           </Field>
         ))}
+      </div>
+      <div className="space-y-3 rounded-[0.75rem] bg-surface-container-low p-3">
+        <h3 className="text-sm font-semibold text-on-surface">Arabic details</h3>
+        <p className="text-xs text-on-surface-variant">Printed on the Arabic agreements; an empty field uses the one above.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {ARABIC_FIELDS.map((x) => (
+            <Field key={x.key} label={x.label} htmlFor={`cu-ar-${x.key}`} className={x.wide ? 'sm:col-span-2' : undefined}>
+              <input id={`cu-ar-${x.key}`} dir="auto" className={INPUT} value={f.ar?.[x.key] ?? ''} onChange={(e) => set('ar', { ...f.ar, [x.key]: e.target.value })} />
+            </Field>
+          ))}
+        </div>
       </div>
     </Modal>
   );

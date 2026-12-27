@@ -1,5 +1,6 @@
 import type {
   BillingMode,
+  ContractLayout,
   ChequeKind,
   ChequeStatus,
   ContractStatus,
@@ -103,6 +104,14 @@ export const BILLING_LABELS: Record<BillingMode, string> = {
   recurring: 'Recurring (every N months)',
   renewal: 'Renewal (one payment per period)',
 };
+
+export const LAYOUT_LABELS: Record<ContractLayout, string> = {
+  standard: 'General contract (English)',
+  implementation: 'Implementation agreement (Arabic)',
+  integration: 'Integration agreement (Arabic)',
+  sla: 'SLA agreement (Arabic)',
+};
+export const SCOPE_HINT = 'One line each: “# Title”, “## Subtitle”, “- bullet”, “1. item”, “| cell | cell |” for a table (first row = header), **bold**';
 
 export const ANCHOR_LABELS: Record<PhaseAnchor, string> = {
   start: 'Contract start',
