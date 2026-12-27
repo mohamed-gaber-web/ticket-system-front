@@ -1,4 +1,5 @@
 import axios, { type AxiosRequestHeaders } from 'axios';
+import { createTokenRefresher, SessionEndedError, type RefreshedSession } from '@/lib/tokenRefresh';
 
 // Dynamically get API URL based on environment
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
@@ -12,6 +13,16 @@ const api = axios.create({
   },
   timeout: 60000, // Increased to 60 seconds for slow server responses (Railway cold starts)
   withCredentials: false, // Set to true if you need to send cookies
+});
+
+// Plain axios on purpose: going through `api` would re-enter the 401 handler.
+const refreshAccessToken = createTokenRefresher({
+  storage: localStorage,
+  request: async (body) =>
+    (await axios.post<RefreshedSession>(`${API_URL}/auth/refresh-token`, body, { timeout: 60000 })).data,
+  // Web Locks need HTTPS or localhost; without them only this tab is covered.
+  withLock: async (job) =>
+    navigator.locks ? await navigator.locks.request('auth-token-refresh', job) : job(),
 });
 
 // Request interceptor - Add token to requests
@@ -82,49 +93,24 @@ api.interceptors.response.use(
     if (error.response?.status === 401 && !originalRequest._retry && !isPublicAuthRequest) {
       originalRequest._retry = true;
 
-      const refreshToken = localStorage.getItem('refreshToken');
-      const userType = localStorage.getItem('userType');
+      const sent = String(originalRequest.headers?.['Authorization'] ?? '');
+      try {
+        const token = await refreshAccessToken(sent.replace(/^Bearer /, '') || null);
 
-      if (refreshToken && userType) {
-        try {
-          const { data } = await axios.post(
-            `${API_URL}/auth/refresh-token`,
-            { refreshToken, userType },
-            {
-              headers: {
-                'Content-Type': 'application/json',
-              },
-            }
-          );
-
-          // Update token in localStorage. The backend ROTATES the refresh token
-          // on every refresh, so the new one must be stored too — otherwise the
-          // next refresh sends a stale token and the session is forced to log
-          // out. The refreshed user/userType are stored when returned.
-          localStorage.setItem('token', data.token);
-          if (data.refreshToken) localStorage.setItem('refreshToken', data.refreshToken);
-          if (data.userType) localStorage.setItem('userType', data.userType);
-          if (data.data) localStorage.setItem('user', JSON.stringify(data.data));
-
-          // Update Authorization header
-          if (!originalRequest.headers) {
-            originalRequest.headers = {} as AxiosRequestHeaders;
-          }
-          originalRequest.headers['Authorization'] = `Bearer ${data.token}`;
-
-          // Retry original request
-          return api(originalRequest);
-        } catch (err) {
-          // Refresh token failed - redirect to login
-          if (import.meta.env.DEV) console.error('Token refresh failed:', err);
+        // Retry with the renewed token
+        if (!originalRequest.headers) {
+          originalRequest.headers = {} as AxiosRequestHeaders;
+        }
+        originalRequest.headers['Authorization'] = `Bearer ${token}`;
+        return api(originalRequest);
+      } catch (err) {
+        if (import.meta.env.DEV) console.error('Token refresh failed:', err);
+        // Only a real refusal signs out; a network error keeps the session.
+        if (err instanceof SessionEndedError) {
           localStorage.clear();
           window.location.href = '/login';
-          return Promise.reject(err);
         }
-      } else {
-        // No refresh token - redirect to login
-        localStorage.clear();
-        window.location.href = '/login';
+        return Promise.reject(err instanceof SessionEndedError ? error : err);
       }
     }
 
