@@ -430,6 +430,7 @@ const slice = createSlice({
       s.proposal.implementation.groups.push({
         title: 'Implementation',
         lines: [],
+        discountPct: 0,
       });
       touch(s);
     },
@@ -462,9 +463,11 @@ const slice = createSlice({
       grp.lines.splice(a.payload.i, 1);
       touch(s);
     },
-    setImplDiscount: (s, a: PayloadAction<number>) => {
-      if (!s.proposal) return;
-      s.proposal.implementation.discountPct = a.payload;
+    /** One implementation table's own discount. */
+    setImplGroupDiscount: (s, a: PayloadAction<{ g: number; value: number }>) => {
+      const grp = s.proposal?.implementation.groups[a.payload.g];
+      if (!grp) return;
+      grp.discountPct = a.payload.value;
       touch(s);
     },
     addLicense: (s, a: PayloadAction<LicenseLine>) => {
@@ -628,7 +631,7 @@ export const {
   addImplLine,
   updateImplLine,
   removeImplLine,
-  setImplDiscount,
+  setImplGroupDiscount,
   addLicense,
   updateLicense,
   removeLicense,

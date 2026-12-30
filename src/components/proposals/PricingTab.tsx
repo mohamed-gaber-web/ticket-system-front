@@ -10,14 +10,14 @@ import {
   removeImplLine,
   removeLicense,
   setField,
-  setImplDiscount,
+  setImplGroupDiscount,
   setLicenseField,
   setNotes,
   updateImplGroup,
   updateImplLine,
   updateLicense,
 } from '@/redux/slices/proposalBuilderSlice';
-import { discountOverLimit, formatUsd, needsApproval, proposalTotals, termLabel } from '@/lib/proposalMath';
+import { discountOverLimit, formatUsd, groupDiscountPct, needsApproval, proposalTotals, termLabel } from '@/lib/proposalMath';
 import { personName, type Proposal, type ProposalCatalog, type ProposalOpportunity } from '@/types/proposal.types';
 import LinesTextarea from './LinesTextarea';
 import { Box, Field, NativeSelect, NumberInput, Pill, RailSection, RemoveButton, fieldCls } from './builderUi';
@@ -68,7 +68,7 @@ export default function PricingTab({ proposal, catalog, canEdit }: { proposal: P
 
       <RailSection
         title="Implementation tables"
-        hint={'One table per legal entity, like "LT Implementation". Columns: description · qty · unit price.'}
+        hint={'One table per legal entity, like "LT Implementation". Columns: description · qty · unit price. Each table has its own discount; 0 = no discount.'}
       >
         {proposal.implementation.groups.map((g, gi) => (
           <Box key={gi}>
@@ -113,9 +113,24 @@ export default function PricingTab({ proposal, catalog, canEdit }: { proposal: P
                 <option value="__custom">Custom line…</option>
               </NativeSelect>
             )}
-            <p className="text-right text-xs text-on-surface-variant tabular-nums">
-              Total after VAT: <b className="text-on-surface">{formatUsd(t.groups[gi]?.total ?? 0)}</b>
-            </p>
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <Field label="Discount % (this table)" className="w-36">
+                <NumberInput
+                  value={groupDiscountPct(proposal.implementation, g)}
+                  max={100}
+                  step={0.5}
+                  ariaLabel={`Discount percent for ${g.title}`}
+                  disabled={!canEdit}
+                  onChange={(v) => dispatch(setImplGroupDiscount({ g: gi, value: v }))}
+                />
+              </Field>
+              <div className="text-right text-xs text-on-surface-variant tabular-nums">
+                {(t.groups[gi]?.disc ?? 0) > 0 && <p>Discount: −{formatUsd(t.groups[gi].disc)}</p>}
+                <p>
+                  Total after VAT: <b className="text-on-surface">{formatUsd(t.groups[gi]?.total ?? 0)}</b>
+                </p>
+              </div>
+            </div>
           </Box>
         ))}
         {canEdit && (
@@ -123,9 +138,6 @@ export default function PricingTab({ proposal, catalog, canEdit }: { proposal: P
             <Plus /> Implementation table
           </Button>
         )}
-        <Field label="Implementation discount %" className="max-w-[12rem]">
-          <NumberInput value={proposal.implementation.discountPct} max={100} step={0.5} ariaLabel="Implementation discount percent" disabled={!canEdit} onChange={(v) => dispatch(setImplDiscount(v))} />
-        </Field>
       </RailSection>
 
       <RailSection title="Microsoft licenses" hint="Columns: users · $ per user / month. The PDF shows the yearly unit price.">

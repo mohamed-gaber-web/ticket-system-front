@@ -82,6 +82,8 @@ export interface ImplLine {
 export interface ImplGroup {
   title: string;
   lines: ImplLine[];
+  /** This table's own discount; missing on older proposals (= the shared `implementation.discountPct`). */
+  discountPct?: number;
 }
 
 export interface LicenseLine {

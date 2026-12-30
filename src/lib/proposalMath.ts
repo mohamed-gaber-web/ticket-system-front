@@ -18,6 +18,15 @@ export interface GroupTotals {
   total: number;
 }
 
+/**
+ * An implementation table's own discount %. Tables saved before each had its own
+ * use the old shared `implementation.discountPct`.
+ */
+export const groupDiscountPct = (
+  implementation: { discountPct?: number } | undefined,
+  group: { discountPct?: number | null } | undefined,
+) => num(group?.discountPct ?? implementation?.discountPct);
+
 export const groupTotals = (
   group: { lines?: { qty: number; unitPrice: number }[] } | undefined,
   discountPct: number,
@@ -75,8 +84,7 @@ export interface ProposalTotals {
 
 export const proposalTotals = (p: Partial<MoneyShape> | null | undefined): ProposalTotals => {
   const vat = num(p?.vat);
-  const implDisc = num(p?.implementation?.discountPct);
-  const groups = (p?.implementation?.groups ?? []).map((g) => groupTotals(g, implDisc, vat));
+  const groups = (p?.implementation?.groups ?? []).map((g) => groupTotals(g, groupDiscountPct(p?.implementation, g), vat));
   const implementation = groups.reduce((a, g) => a + g.total, 0);
   const implementationNet = groups.reduce((a, g) => a + g.net, 0);
 
@@ -96,7 +104,8 @@ export const proposalTotals = (p: Partial<MoneyShape> | null | undefined): Propo
 export const discountOverLimit = (p: Partial<MoneyShape> | null | undefined, maxDiscount: number) => {
   const max = num(maxDiscount);
   const eligOver = Boolean(p?.licenses?.eligibilityDiscount) && num(p?.licenses?.eligibilityDiscountPct) > max;
-  return num(p?.implementation?.discountPct) > max || num(p?.licenses?.discountPct) > max || eligOver;
+  const implOver = (p?.implementation?.groups ?? []).some((g) => groupDiscountPct(p?.implementation, g) > max);
+  return implOver || num(p?.licenses?.discountPct) > max || eligOver;
 };
 
 /**

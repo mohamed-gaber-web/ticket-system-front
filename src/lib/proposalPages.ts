@@ -4,7 +4,7 @@
 // scoped to `.pp-doc`.
 import type { LayoutItem, LayoutKey, Proposal, ProposalCatalog, SowAttachment, SowSection } from '@/types/proposal.types';
 import { effectiveLayout } from './proposalLayout';
-import { discountOverLimit, needsApproval, proposalTotals, licenseUnitPrice, licenseTermMonths, termLabel, type GroupTotals, type ProposalTotals } from './proposalMath';
+import { discountOverLimit, groupDiscountPct, needsApproval, proposalTotals, licenseUnitPrice, licenseTermMonths, termLabel, type GroupTotals, type ProposalTotals } from './proposalMath';
 
 export const PAGE_W = 816;
 export const PAGE_H = 1056;
@@ -230,7 +230,7 @@ const sumRow = (span: number, label: string, value: string, cls = '') =>
   `<tr class="sum ${cls}"><td colspan="${span}">${label}</td><td class="r">${value}</td></tr>`;
 
 const implTable = (p: Proposal, g: Proposal['implementation']['groups'][number], gt: GroupTotals) => {
-  const disc = Number(p.implementation.discountPct) || 0;
+  const disc = groupDiscountPct(p.implementation, g);
   const lines = g.lines.length ? g.lines : [{ name: '—', qty: 0, unitPrice: 0 }];
   return `<div><span class="badge">${esc(g.title)}</span>
   <table class="pt"><thead><tr><th class="o" style="width:52px">Item#</th><th class="l">Product</th><th style="width:48px">QTY</th><th style="width:96px">Unit Price</th><th style="width:108px">Total Selling</th></tr></thead><tbody>
