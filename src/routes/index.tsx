@@ -185,6 +185,7 @@ const Leads = lazy(() => import("@/pages/tele-sales/leads/Leads"));
 const LeadDetail = lazy(() => import("@/pages/tele-sales/leads/LeadDetail"));
 const RecentCalls = lazy(() => import("@/pages/tele-sales/leads/RecentCalls"));
 const EmailManagement = lazy(() => import("@/pages/tele-sales/emails/EmailManagement"));
+const TeleSalesCampaigns = lazy(() => import("@/pages/tele-sales/campaigns/EmailCampaigns"));
 const TicketEmails = lazy(() => import("@/pages/tickets/TicketEmails"));
 const TeleSalesTeams = lazy(() => import("@/pages/tele-sales/teams/Teams"));
 // Sales assistant (product catalog group)
@@ -275,6 +276,7 @@ export const routes: RouteObject[] = [
       { path: "leads/:id", element: <Lazy><LeadDetail /></Lazy> },
       { path: "calls/recent", element: <Lazy><RecentCalls /></Lazy> },
       { path: "emails", element: <Lazy><EmailManagement /></Lazy> },
+      { path: "campaigns", element: <Lazy><TeleSalesCampaigns /></Lazy> },
       // Sales people are employees now — managed under HR > Employees
       { path: "agents", element: <Navigate to="/hr/employees" replace /> },
       // Team management moved to HR (/hr/teams); keep old links working.

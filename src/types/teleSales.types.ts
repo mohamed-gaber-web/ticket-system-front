@@ -285,6 +285,8 @@ export interface Lead {
   companyName: string;
   contactPersonName: string;
   email?: string;
+  /** Every email campaign skips this address. */
+  doNotEmail?: boolean;
   jobTitle?: string;
   industry?: string;
   // ── Spec fields ─────────────────────────────────────────────────────────────
@@ -361,6 +363,8 @@ export interface CreateLeadData {
   companyName: string;
   contactPersonName: string;
   email?: string;
+  /** Every email campaign skips this address. */
+  doNotEmail?: boolean;
   jobTitle?: string;
   industry?: string;
   // ── Spec fields ─────────────────────────────────────────────────────────────

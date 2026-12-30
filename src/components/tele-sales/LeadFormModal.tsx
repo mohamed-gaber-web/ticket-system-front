@@ -55,6 +55,7 @@ const emptyForm: CreateLeadData = {
   companyName: '',
   contactPersonName: '',
   email: '',
+  doNotEmail: false,
   jobTitle: '',
   industry: '',
   salesType: 'Lead',
@@ -92,6 +93,7 @@ const buildFormFromLead = (lead: Lead): CreateLeadData => ({
   companyName: lead.companyName || '',
   contactPersonName: lead.contactPersonName || '',
   email: lead.email || '',
+  doNotEmail: !!lead.doNotEmail,
   jobTitle: lead.jobTitle || '',
   industry: lead.industry || '',
   salesType: lead.salesType || 'Lead',
@@ -462,6 +464,10 @@ export function LeadFormModal({ open, lead, stage, convert = false, onClose, onS
               <Field label="Email" required={strict}>
                 <Input type="email" value={form.email} onChange={(e) => setForm(p => ({ ...p, email: e.target.value }))} placeholder="john@example.com" />
               </Field>
+              <label className="flex items-center gap-3 sm:col-span-2 cursor-pointer select-none">
+                <input type="checkbox" checked={!!form.doNotEmail} onChange={(e) => setForm(p => ({ ...p, doNotEmail: e.target.checked }))} className="w-4 h-4 accent-primary" />
+                <span className="text-sm text-on-surface">Do not email (campaigns skip this address)</span>
+              </label>
               <Field label="Website" required={strict} className="sm:col-span-2">
                 <Input value={form.website} onChange={(e) => setForm(p => ({ ...p, website: e.target.value }))} placeholder="https://example.com" />
               </Field>

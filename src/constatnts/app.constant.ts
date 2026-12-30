@@ -294,6 +294,7 @@ const TELE_SALES_GROUP: NavLink = {
     { name: "Opportunities", path: "/tele-sales/opportunities", icon: Star },
     { name: "Recent Calls", path: "/tele-sales/calls/recent", icon: Clock },
     { name: "Email Management", path: "/tele-sales/emails", icon: Mail },
+    { name: "Email Campaigns", path: "/tele-sales/campaigns", icon: Send },
     { ...PRODUCT_CATALOG_GROUP, isGroup: undefined, isSubGroup: true },
     {
       name: "Modules",

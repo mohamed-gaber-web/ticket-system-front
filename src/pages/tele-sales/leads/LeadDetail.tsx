@@ -521,7 +521,7 @@ export default function LeadDetail() {
             )}
             <InfoRow icon={<Building2 className="w-4 h-4" />} label="Company" value={lead.companyName || '—'} />
             <InfoRow icon={<User className="w-4 h-4" />} label="Contact Person" value={lead.contactPersonName || '—'} />
-            {lead.email && <InfoRow icon={<Mail className="w-4 h-4" />} label="Email" value={lead.email} />}
+            {lead.email && <InfoRow icon={<Mail className="w-4 h-4" />} label="Email" value={lead.doNotEmail ? `${lead.email} (do not email)` : lead.email} />}
             {lead.website && <InfoRow icon={<Globe className="w-4 h-4" />} label="Website" value={lead.website} />}
             {lead.phonePrimary && <InfoRow icon={<Phone className="w-4 h-4" />} label="Phone (Primary)" value={<PhoneLink number={lead.phonePrimary} showIcon={false} leadId={lead._id} onLogged={handleCallLogged} />} />}
             {lead.phoneSecondary && <InfoRow icon={<Phone className="w-4 h-4" />} label="Phone (Secondary)" value={<PhoneLink number={lead.phoneSecondary} showIcon={false} leadId={lead._id} onLogged={handleCallLogged} />} />}

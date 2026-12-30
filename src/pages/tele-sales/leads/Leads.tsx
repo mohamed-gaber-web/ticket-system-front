@@ -17,6 +17,7 @@ import {
   ChevronLeft, ChevronRight, Filter, X, Upload, FileSpreadsheet, CheckCircle2, AlertTriangle,
   ClipboardList, ArrowRightCircle, Layers, UserCheck,
 } from 'lucide-react';
+import { EmailCampaignDialog } from '@/components/tele-sales/EmailCampaignDialog';
 import { BulkEditDialog } from '@/components/tele-sales/BulkEditDialog';
 import { useTeamAgents } from '@/hooks/useTeamAgents';
 import GmailCompose from '@/components/tele-sales/GmailCompose';
@@ -139,6 +140,8 @@ export default function Leads({ lockedStatus, stage = 'Lead' }: LeadsProps = {})
   const [selected, setSelected] = useState<string[]>([]);
   // The ids the open Bulk Edit dialog works on, frozen when it opens.
   const [bulkIds, setBulkIds] = useState<string[] | null>(null);
+  // The same for the Send Email Campaign dialog (Data tab).
+  const [campaignIds, setCampaignIds] = useState<string[] | null>(null);
 
   // Import state
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -696,6 +699,11 @@ export default function Leads({ lockedStatus, stage = 'Lead' }: LeadsProps = {})
               <UserCheck className="w-4 h-4" /> Reassign
             </Button>
           )}
+          {stage === 'Data' && (
+            <Button size="sm" variant="outline" onClick={() => setCampaignIds(selected)} className="gap-2">
+              <Send className="w-4 h-4" /> Send Email Campaign
+            </Button>
+          )}
           {/* Deleting is for admins and the sales manager, as on a single row. */}
           {canManage && stage === 'Data' && (
             <Button size="sm" variant="destructive" onClick={handleBulkDelete} disabled={bulkDeleting} className="gap-2">
@@ -984,6 +992,10 @@ export default function Leads({ lockedStatus, stage = 'Lead' }: LeadsProps = {})
         onClose={() => setBulkIds(null)}
         onDone={() => { setSelected([]); reload(); }}
       />
+
+      {campaignIds && (
+        <EmailCampaignDialog ids={campaignIds} onClose={() => setCampaignIds(null)} onStarted={() => setSelected([])} />
+      )}
 
       {/* Data → Lead: complete the mandatory fields, then convert */}
       <LeadFormModal
